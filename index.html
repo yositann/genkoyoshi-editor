@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>原稿用紙エディタ（ファイル保存機能付き）</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: "MS Mincho", "Hiragino Mincho ProN", serif; height: 100vh; overflow: hidden; }
+
+        #splash-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex; justify-content: center; align-items: center; z-index: 9999;
+        }
+        #splash-content {
+            background: white; padding: 50px 60px; border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3); text-align: center;
+            max-width: 700px; max-height: 90vh; overflow-y: auto;
+        }
+        #splash-content h1 { font-size: 32px; color: #333; margin-bottom: 30px; font-weight: bold; }
+        #splash-content p { font-size: 18px; color: #555; line-height: 1.8; margin-bottom: 15px; }
+        .splash-button {
+            margin-top: 20px; padding: 15px 50px; font-size: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white; border: none; border-radius: 50px; cursor: pointer;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .splash-button:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6); }
+        .splash-button.secondary {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); margin-right: 10px;
+        }
+        .button-container { display: flex; gap: 15px; justify-content: center; flex-wrap: wrap; }
+
+        #main-app { display: none; height: 100vh; }
+
+        #manual-screen {
+            display: none; position: fixed; inset: 0;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            overflow-y: auto; z-index: 9998; padding: 40px 20px;
+        }
+        #manual-content {
+            background: white; padding: 40px 60px; border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3); max-width: 900px; margin: 0 auto; width: 100%;
+        }
+        #manual-content h1 { font-size: 32px; color: #667eea; text-align: center; margin-bottom: 40px; }
+        #manual-content h2 { font-size: 24px; color: #444; margin: 40px 0 20px 0; }
+        #manual-content ul, #manual-content ol { margin-left: 24px; margin-bottom: 20px; line-height: 1.6; }
+        #manual-content .warning-box {
+            background: #ffebee; border-left: 4px solid #f44336; padding: 15px; margin: 25px 0; border-radius: 5px;
+        }
+
+        #ruby-popup {
+            display: none; position: fixed; inset: 0;
+            background: rgba(0,0,0,0.5); z-index: 10000;
+            justify-content: center; align-items: center;
+        }
+        #ruby-popup-content {
+            background: white; padding: 40px; border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3); max-width: 500px; width: 90%;
+        }
+        .ruby-input-group { margin-bottom: 20px; }
+        .ruby-input-group label { display: block; font-weight: bold; margin-bottom: 8px; color: #555; }
+        .ruby-input-group input { width: 100%; padding: 12px; font-size: 18px; border: 2px solid #ddd; border-radius: 8px; font-family: inherit; }
+        .ruby-preview { background: #f5f5f5; padding: 15px; border-radius: 8px; margin-bottom: 20px; min-height: 60px; text-align: center; display: flex; align-items: center; justify-content: center; }
+        .ruby-button-group { display: flex; gap: 10px; justify-content: center; }
+        .ruby-button { padding: 12px 30px; font-size: 16px; border: none; border-radius: 8px; cursor: pointer; transition: all 0.3s; }
+        .ruby-button-insert { background: #667eea; color: white; }
+        .ruby-button-insert:hover { background: #5568d3; }
+        .ruby-button-cancel { background: #ccc; color: #333; }
+        .ruby-button-cancel:hover { background: #bbb; }
+
+        #input-area {
+            width: 33.333%; background: #f5f5f5; padding: 20px;
+            display: flex; flex-direction: column; border-right: 2px solid #ccc;
+            overflow: hidden; float: left; height: 100vh;
+        }
+        .button-row { display: flex; gap: 10px; margin-bottom: 15px; flex-wrap: wrap; align-items: center; }
+        button { padding: 10px 20px; font-size: 16px; border: none; background: #667eea; color: white; border-radius: 5px; cursor: pointer; transition: background 0.3s; }
+        button:hover { background: #5568d3; }
+        #ruby-button { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); }
+        #search-popup {
+            display: none; position: fixed; inset: 0;
+            background: rgba(0,0,0,0.5); z-index: 10000;
+            justify-content: center; align-items: center;
+        }
+        #search-popup-content {
+            background: white; padding: 40px; border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3); max-width: 500px; width: 90%;
+        }
+        #backup-reminder {
+            display: none; background: #fff3cd; border: 1px solid #ffc107;
+            border-radius: 8px; padding: 10px 14px; margin-bottom: 12px;
+            font-size: 13px; align-items: center; justify-content: space-between;
+            gap: 10px; flex-wrap: wrap;
+        }
+        #backup-reminder button { padding: 6px 14px; font-size: 13px; }
+        #backup-dismiss-btn { background: #999; }
+        #remaining-lines { padding: 8px 15px; background: white; border: 2px solid #667eea; border-radius: 5px; font-weight: bold; color: #667eea; font-size: 14px; }
+        .input-field { width: 100%; padding: 10px; margin-bottom: 10px; font-size: 16px; border: 1px solid #ddd; border-radius: 5px; }
+        .chars-per-line-selector { margin-bottom: 15px; padding: 10px; background: white; border-radius: 5px; border: 1px solid #ddd; }
+        #text-input {
+            flex: 1; resize: none; font-size: 18px; padding: 15px;
+            border: 1px solid #ddd; border-radius: 5px; margin-bottom: 10px;
+            font-family: inherit; overflow-y: auto;
+            writing-mode: horizontal-tb !important;
+            direction: ltr !important;
+            background: white;
+        }
+        #bottom-info { display: flex; justify-content: space-between; align-items: center; padding: 10px; background: white; border-radius: 5px; margin-top: 10px; }
+        #char-count { font-weight: bold; color: #667eea; }
+
+        #preview-area {
+            width: 66.666%; background: #e0e0e0; padding: 60px 20px;
+            overflow-y: auto; scroll-behavior: smooth; float: left; height: 100vh;
+        }
+        .page {
+            width: 644px; height: 920px; background: white;
+            margin: 0 auto 80px; padding: 55px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.15); position: relative;
+        }
+        .page-header { position: absolute; top: 10px; right: 55px; text-align: right; }
+        .page-title { font-size: 20px; font-weight: bold; margin-bottom: 5px; color: #000 !important; }
+        .page-subtitle { font-size: 16px; color: #000 !important; }
+        .page-footer { position: absolute; bottom: 70px; left: 0; right: 0; display: flex; justify-content: space-between; padding: 0 55px; }
+        .page-author { font-size: 14px; }
+        .page-number { font-size: 14px; position: absolute; left: 50%; transform: translateX(-50%); }
+        .grid-container { width: 100%; height: calc(100% - 80px); margin-top: 20px; position: relative; border: 2px solid var(--bracket-color, #008000); box-sizing: border-box; }
+        .grid-wrapper { display: table; width: 100%; height: 100%; border-collapse: separate; border-spacing: var(--line-gap, 0px) 0; direction: rtl; }
+        .grid-row { display: table-row; height: 5%; direction: ltr; }
+        .grid-cell { display: table-cell; border: 1px solid var(--grid-color, #90EE90); position: relative; vertical-align: middle; text-align: center; }
+        .no-grid .grid-cell { border: none !important; }
+        .marker-line { background: white; border: none !important; }
+        .marker-line.first-char { border-top: 1px solid var(--grid-color) !important; }
+        .marker-line.last-char { border-bottom: 1px solid var(--grid-color) !important; }
+        .marker-bracket { position: absolute; font-size: 24px; color: var(--bracket-color, #008000); font-weight: bold; writing-mode: horizontal-tb; transform: rotate(-90deg); z-index: 5; }
+        .color-green { --grid-color: #90EE90; --bracket-color: #008000; }
+        .color-blue { --grid-color: #ADD8E6; --bracket-color: #0000CD; }
+        .color-cyan { --grid-color: #AFEEEE; --bracket-color: #008B8B; }
+        .color-brown { --grid-color: #D2B48C; --bracket-color: #8B4513; }
+        .marker-top { top: 15%; left: 50%; transform: translate(-50%, 0) rotate(-90deg); }
+        .marker-bottom { bottom: 15%; left: 50%; transform: translate(-50%, 0) rotate(-90deg); }
+        .char { font-size: 16.56px; writing-mode: vertical-rl; text-orientation: upright; display: inline-block; position: relative; }
+        .ruby-text { position: absolute; right: -10px; top: 50%; transform: translateY(-50%); font-size: 8px; writing-mode: horizontal-tb; white-space: nowrap; color: #333; }
+        .hanging { position: absolute; bottom: -8px; right: -8px; font-size: 14px; z-index: 3; pointer-events: none; }
+
+        @media print {
+            #input-area, #splash-screen, #manual-screen, #ruby-popup { display: none !important; }
+            #preview-area { width: 100%; padding: 0; background: white; overflow: visible; }
+            .page { page-break-after: always; margin: 0 auto; box-shadow: none; width: 210mm; height: 297mm; padding: 60px 60px; }
+            @page { size: A4 portrait; margin: 0; }
+        }
+    </style>
+</head>
+<body>
+<div id="splash-screen">
+    <div id="splash-content">
+        <h1>原稿用紙エディタ</h1>
+        <p style="font-size: 16px; font-weight: bold; color: #667eea; margin-bottom: 20px;">
+            （A4縦型・18～30文字/行）独自フォーマットです
+        </p>
+        <p style="font-size: 15px; text-align: left; line-height: 1.6; margin: 0 20px 25px;">
+            ・入力は左側のテキストエリアで行います<br>
+            ・右側に原稿用紙プレビューがリアルタイムで表示されます<br>
+            ・ルビ、禁則処理、ページジャンプ、ファイル保存対応<br>
+            ・印刷もブラウザの印刷機能でA4縦にきれいに出力できます
+        </p>
+        <div class="button-container">
+            <button class="splash-button secondary" id="manual-button">使い方を見る</button>
+            <button class="splash-button" id="start-button">入力を開始する</button>
+        </div>
+    </div>
+</div>
+
+<div id="manual-screen">
+    <div id="manual-content">
+        <h1>📝 原稿用紙エディタ 使い方ガイド</h1>
+
+        <h2>🌟 エディタの特徴</h2>
+        <p>このエディタは、A4サイズの縦書き原稿用紙を作成するための専用ツールです。小説や作文の執筆に最適な環境を提供します。</p>
+
+        <h2>📐 画面構成</h2>
+        <p><strong>左側：入力エリア</strong></p>
+        <ul>
+            <li>タイトル名入力：作品のタイトルを入力します（各ページの右上に表示）</li>
+            <li>サブタイトル：副題や章名を入力します（タイトルの下に表示）</li>
+            <li>作者名：執筆者の名前を入力します（各ページの左下に表示）</li>
+            <li>本文入力欄：ここに本文を入力します</li>
+            <li>スクロール無し：左側の入力エリアの画面はスクロールしません</li>
+        </ul>
+        <p><strong>右側：プレビューエリア</strong></p>
+        <p>入力した内容が原稿用紙形式で表示されます。スクロールして全ページを確認できます。</p>
+<h2>🎯 基本的な使い方</h2>
+        <ol>
+            <li><strong>文字数の設定</strong><br>「1行の文字数」のスライダーで18～30文字の範囲で1文字単位で調整できます。標準的な原稿用紙は20文字です。</li>
+            <li><strong>本文の入力</strong><br>
+                本文入力欄に文章を入力すると、リアルタイムでプレビューに反映されます<br>
+                改行（Enter）を押すと、原稿用紙でも改行されます<br>
+                1ページは20行で構成されています<br>
+                11行目は特殊なマーク欄（【】記号）があります
+                <br><br>
+                <strong>💡 ヒント：</strong> 文字数カウンターで現在の入力状況を確認できます。<br>
+                例：「文字数: 245 (12行目 5/20文字)」→ 12行目の5文字目まで入力済み<br>
+                「残り: 9行」→ このページにあと9行入力できる
+            </li>
+            <li><strong>禁則処理について</strong><br>
+                句点（。）、読点（、）、閉じ括弧（）」』】）が行末に来た場合、自動的にマスの外（右下）に小さく表示されます。これを「ぶら下げ方式」といい、正式な原稿用紙のルールです。
+            </li>
+        </ol>
+
+        <h2>🔧 便利な機能</h2>
+        <ul>
+            <li><strong>検索・置換</strong><br>
+                「検索・置換」ボタンから、本文中の特定の文字列を検索したり、別の文字列に置き換えたりできます。「次を検索」で該当箇所を順に確認し、「置換」で見つかった箇所を1件ずつ、「すべて置換」で本文中のすべての該当箇所を一度に置き換えられます。人物名の変更や、表記揺れの統一などに便利です。
+            </li>
+            <li><strong>プレビューをクリックして該当箇所へジャンプ</strong><br>
+                右側のプレビュー画面で、修正したい文字のマスを直接クリックすると、左側の入力欄が自動でスクロールし、その文字の位置にカーソルが移動します（該当の1文字が選択された状態になります）。まだ何も文字が入っていない空白のマスをクリックした場合は、その行の一番近い書き込み位置（多くの場合、その行の末尾）にカーソルが移動します。禁則処理でマスの外にぶら下がっている句読点をクリックしても、同様にジャンプします。<br>
+                プレビューを見ながら「ここを直したい」と思った箇所へ、すぐに入力欄でアクセスできる機能です。
+            </li>
+            <li><strong>ページ移動機能</strong><br>
+                前ページボタン：前のページの先頭に移動<br>
+                次ページボタン：次のページの先頭に移動<br>
+                ジャンプ機能：番号を入力して「ジャンプ」ボタンで指定ページへ移動<br>
+                マウスでスクロール：プレビューエリアを直接スクロールも可能
+            </li>
+            <li><strong>新ページ作成ボタン</strong><br>
+                現在のページの残り行を自動で埋めて、次のページの1行目から書き始められます。章の区切りなどに便利です。<br>
+                <strong>📌 注意：</strong> 既にページの最後（20行目）まで入力している場合、「既にページの最後です」と表示されます。
+            </li>
+            <li><strong>マス目表示の切り替え</strong><br>
+                「マス目表示」チェックボックスで、印刷時のマス目の表示/非表示を切り替えられます。清書用には非表示が便利です。
+            </li>
+        </ul>
+
+        <h2>🖨️ 印刷方法</h2>
+        <ol>
+            <li>「マス目表示」のチェックボックスで表示/非表示を選択</li>
+            <li>「印刷」ボタンをクリック</li>
+            <li>プリンター設定で「A4縦」を選択</li>
+            <li>印刷を実行</li>
+        </ol>
+
+        <h2>💾 データの保存</h2>
+        <p>入力内容は自動的にブラウザに保存されます。次回アクセス時に自動で復元されるので、安心して執筆を中断できます。</p>
+        <p>それとは別に、「ファイルに保存」ボタンを押すと、タイトル・サブタイトル・作者名・本文・文字数設定などをまとめて、<strong>JSON形式のファイルとして、お使いのパソコンにダウンロード</strong>できます。JSONで保存も可能です。バックアップとして手元に残しておいたり、別のパソコンやブラウザに作業を引き継いだりしたい場合に便利です。保存したJSONファイルは、「ファイルから読込」ボタンで、いつでも元通りに読み込むことができます。</p>
+        <p>また、前回ファイルに保存してから、本文がおよそ原稿用紙5枚分（2000文字）以上増えると、画面上部に「そろそろファイルに保存しませんか？」という案内が表示されます。ブラウザの自動保存だけに頼らず、こまめにファイルへバックアップを取っていただくための、控えめな合図です。「後で」を押すと、その時点からまた同じだけ書き進めるまでは表示されません。</p>
+        <div class="warning-box">
+            <strong>⚠️ 重要：</strong><br>
+            ・データはお使いのブラウザのローカルストレージに保存されます<br>
+            ・インターネットには送信されません（完全にオフラインで動作）<br>
+            ・ブラウザのキャッシュをクリアすると消えてしまいます<br>
+            ・重要な作品は定期的にバックアップを取ることをお勧めします<br>
+            ・「クリア」ボタンを押すと全てのデータが削除されます（復元不可）
+        </div>
+<h2>📊 原稿用紙のルール</h2>
+        <ul>
+            <li>1ページ = 20行（11行目は特殊マーク欄）</li>
+            <li>1行 = 18～30文字（スライダーで1文字単位で調整可能）</li>
+            <li>段落の始めは1文字空ける（手動で全角スペースを入力）</li>
+            <li>句点（。）の後は空白なし（そのまま続けて書く）</li>
+            <li>段落を変える時は改行して1文字空ける</li>
+        </ul>
+
+        <h2>⚡ パフォーマンスについて</h2>
+        <p>原稿用紙100枚（約40,000文字）を超えると動作が重くなる場合があります。長編小説の場合は、章ごとに分けて管理することをお勧めします。</p>
+
+        <h2>🎓 執筆のヒント</h2>
+        <ul>
+            <li>会話文は改行して書くと読みやすくなります</li>
+            <li>長い文章は適度に段落を分けましょう</li>
+            <li>定期的に「印刷プレビュー」で全体のバランスを確認しましょう</li>
+            <li>執筆中は「残り行数」を見ながらペース配分を考えましょう</li>
+        </ul>
+
+        <p style="text-align:center; font-weight:bold; color:#d32f2f; margin:30px 0;">
+            免責事項：このエディタの使用は自己責任でお願いします。<br>
+            データの損失や不具合について、作者は一切の責任を負いません。
+        </p>
+
+        <button class="splash-button" id="close-manual-button" style="margin: 40px auto 0; display: block;">
+            使い方を閉じて入力を開始する
+        </button>
+    </div>
+</div>
+
+<div id="ruby-popup">
+    <div id="ruby-popup-content">
+        <h2>📝 ルビを挿入</h2>
+        <div class="ruby-help">💡 漢字とルビを入力してください。カーソル位置に挿入されます。</div>
+        <div class="ruby-input-group">
+            <label for="ruby-base-text">漢字（親文字）</label>
+            <input type="text" id="ruby-base-text" placeholder="例: 原稿用紙">
+        </div>
+        <div class="ruby-input-group">
+            <label for="ruby-reading">ルビ（ふりがな）</label>
+            <input type="text" id="ruby-reading" placeholder="例: げんこうようし">
+        </div>
+        <div class="ruby-preview">
+            <div>
+                <span class="ruby-preview-ruby" id="ruby-preview-reading"></span>
+                <span class="ruby-preview-text" id="ruby-preview-base"></span>
+            </div>
+        </div>
+        <div class="ruby-button-group">
+            <button class="ruby-button ruby-button-cancel" id="ruby-cancel-btn">キャンセル</button>
+            <button class="ruby-button ruby-button-insert" id="ruby-insert-btn">挿入する</button>
+        </div>
+    </div>
+</div>
+<div id="search-popup">
+    <div id="search-popup-content">
+        <h2>🔍 検索・置換</h2>
+        <div class="ruby-input-group">
+            <label for="search-text">検索する文字列</label>
+            <input type="text" id="search-text" placeholder="例: 白石">
+        </div>
+        <div class="ruby-input-group">
+            <label for="replace-text">置換後の文字列（空欄なら削除）</label>
+            <input type="text" id="replace-text" placeholder="例: 赤石">
+        </div>
+        <div id="search-status" style="min-height: 22px; color: #667eea; font-weight: bold; text-align: center; margin-bottom: 15px;"></div>
+        <div class="ruby-button-group" style="flex-wrap: wrap;">
+            <button class="ruby-button ruby-button-cancel" id="search-cancel-btn">閉じる</button>
+            <button class="ruby-button" id="search-next-btn" style="background:#4facfe; color:white;">次を検索</button>
+            <button class="ruby-button" id="replace-btn" style="background:#f5a623; color:white;">置換</button>
+            <button class="ruby-button ruby-button-insert" id="replace-all-btn">すべて置換</button>
+        </div>
+    </div>
+</div>
+<div id="main-app">
+    <div id="input-area">
+        <div id="backup-reminder">
+            <span>📌 前回の保存から、文章がだいぶ増えました。そろそろファイルに保存しませんか？</span>
+            <div style="display:flex; gap:6px;">
+                <button id="backup-save-now-btn">保存する</button>
+                <button id="backup-dismiss-btn">後で</button>
+            </div>
+        </div>
+        <div class="button-row">
+            <button id="clear-btn">クリア</button>
+            <button id="print-btn">印刷</button>
+            <button id="ruby-button">ルビを挿入</button>
+            <button id="search-button" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);">検索・置換</button>
+            <button id="convert-kansuji-btn" style="background: linear-gradient(135deg, #FFD700 0%, #FFA500 100%);">数字→漢数字</button>
+            <button id="save-btn" style="background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);">ファイルに保存</button>
+            <button id="load-btn" style="background: linear-gradient(135deg, #ee0979 0%, #ff6a00 100%);">ファイルから読込</button>
+            <input type="file" id="file-input" accept=".json" style="display: none;">
+            <label style="display: flex; align-items: center; gap: 5px; padding: 8px; background: white; border-radius: 5px; cursor: pointer;">
+                <input type="checkbox" id="show-grid" checked>
+                <span style="font-size: 14px; color: #333;">マス目表示</span>
+            </label>
+        </div>
+        <div class="button-row">
+            <button id="prev-page-btn">前ページ</button>
+            <button id="next-page-btn">次ページ</button>
+            <button id="new-page-btn">新ページ作成</button>
+            <div id="remaining-lines">残り: 20行</div>
+        </div>
+        <div class="chars-per-line-selector">
+            <label for="grid-color">マス目の色:</label>
+            <select id="grid-color">
+                <option value="green">緑</option>
+                <option value="blue">青</option>
+                <option value="cyan">水色</option>
+                <option value="brown">茶色</option>
+            </select>
+        </div>
+        <div class="chars-per-line-selector">
+            <label for="line-gap">行間の余白（印刷にも反映されます）:</label>
+            <select id="line-gap">
+                <option value="0">なし</option>
+                <option value="2">狭い</option>
+                <option value="4" selected>標準</option>
+                <option value="8">広い</option>
+            </select>
+        </div>
+        <div class="chars-per-line-selector">
+            <label for="chars-per-line">1行の文字数: <span id="chars-display">20</span>文字</label>
+            <input type="range" id="chars-per-line" min="18" max="30" value="20" style="width: 100%; margin-top: 5px;">
+        </div>
+        <input type="text" class="input-field" id="title-input" placeholder="タイトル名入力">
+        <input type="text" class="input-field" id="subtitle-input" placeholder="サブタイトル">
+        <input type="text" class="input-field" id="author-input" placeholder="作者名">
+        <textarea id="text-input" placeholder="ここに本文を入力してください。"></textarea>
+        <div id="bottom-info">
+            <div id="char-count">文字数: 0</div>
+            <div id="page-jump">
+                <span id="current-page-display">1</span> / <span id="total-pages">1</span>
+                <input type="number" id="jump-input" min="1" value="1">
+                <button id="jump-btn">ジャンプ</button>
+            </div>
+        </div>
+    </div>
+    <div id="preview-area">
+        <div id="virtual-container">
+            <div id="virtual-content"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+// DOM読み込み完了後にすべてを実行
+document.addEventListener('DOMContentLoaded', () => {
+    // 初期表示を確実に制御
+    const splash = document.getElementById('splash-screen');
+    if (splash) splash.style.display = 'flex';
+
+    document.getElementById('main-app').style.display = 'none';
+    document.getElementById('manual-screen').style.display = 'none';
+    document.getElementById('ruby-popup').style.display = 'none';
+
+    // スタート画面のボタン
+    document.getElementById('start-button')?.addEventListener('click', () => {
+        document.getElementById('splash-screen').style.display = 'none';
+        document.getElementById('main-app').style.display = 'block';
+        loadData();
+    });
+document.getElementById('manual-button')?.addEventListener('click', () => {
+        document.getElementById('splash-screen').style.display = 'none';
+        document.getElementById('manual-screen').style.display = 'block';
+    });
+
+    document.getElementById('close-manual-button')?.addEventListener('click', () => {
+        document.getElementById('manual-screen').style.display = 'none';
+        document.getElementById('main-app').style.display = 'block';
+        loadData();
+    });
+
+    // メイン画面のボタン群（⚠️ 修正箇所）
+    document.getElementById('clear-btn')?.addEventListener('click', clearAll);
+    document.getElementById('print-btn')?.addEventListener('click', () => window.print());
+    document.getElementById('convert-kansuji-btn')?.addEventListener('click', convertToKansuji);
+    document.getElementById('ruby-button')?.addEventListener('click', () => {
+        document.getElementById('ruby-popup').style.display = 'flex';
+        document.getElementById('ruby-base-text').value = '';
+        document.getElementById('ruby-reading').value = '';
+        document.getElementById('ruby-preview-base').textContent = '';
+        document.getElementById('ruby-preview-reading').textContent = '';
+        document.getElementById('ruby-base-text').focus();
+    });
+    document.getElementById('save-btn')?.addEventListener('click', saveToFile);
+    document.getElementById('load-btn')?.addEventListener('click', () => document.getElementById('file-input').click());
+
+    // バックアップ促進バナー
+    document.getElementById('backup-save-now-btn')?.addEventListener('click', saveToFile);
+    document.getElementById('backup-dismiss-btn')?.addEventListener('click', () => {
+        reminderDismissedAt = textInput.value.length;
+        localStorage.setItem('editor_reminder_dismissed_at', reminderDismissedAt);
+        const reminder = document.getElementById('backup-reminder');
+        if (reminder) reminder.style.display = 'none';
+    });
+
+    // 検索・置換ポップアップ
+    document.getElementById('search-button')?.addEventListener('click', () => {
+        document.getElementById('search-popup').style.display = 'flex';
+        document.getElementById('search-status').textContent = '';
+        document.getElementById('search-text').focus();
+    });
+    document.getElementById('search-cancel-btn')?.addEventListener('click', () => {
+        document.getElementById('search-popup').style.display = 'none';
+    });
+    document.getElementById('search-popup')?.addEventListener('click', e => {
+        if (e.target === document.getElementById('search-popup')) {
+            document.getElementById('search-popup').style.display = 'none';
+        }
+    });
+    document.getElementById('prev-page-btn')?.addEventListener('click', jumpToPrevPage);
+    document.getElementById('next-page-btn')?.addEventListener('click', jumpToNextPage);
+    document.getElementById('new-page-btn')?.addEventListener('click', createNewPage);
+    document.getElementById('jump-btn')?.addEventListener('click', jumpToPage);
+
+    // ファイル読み込み
+    document.getElementById('file-input')?.addEventListener('change', loadFromFile);
+
+    // ルビポップアップのキャンセル・挿入
+    document.getElementById('ruby-cancel-btn')?.addEventListener('click', () => {
+        document.getElementById('ruby-popup').style.display = 'none';
+    });
+    document.getElementById('ruby-popup')?.addEventListener('click', e => {
+        if (e.target === document.getElementById('ruby-popup')) {
+            document.getElementById('ruby-popup').style.display = 'none';
+        }
+    });
+    document.getElementById('ruby-insert-btn')?.addEventListener('click', () => {
+        const base = document.getElementById('ruby-base-text').value.trim();
+        const read = document.getElementById('ruby-reading').value.trim();
+        if (!base || !read) {
+            alert('漢字とルビの両方を入力してください。');
+            return;
+        }
+        const rubyText = `${base}《${read}》`;
+        const pos = textInput.selectionStart;
+        textInput.value = textInput.value.slice(0, pos) + rubyText + textInput.value.slice(pos);
+        textInput.focus();
+        textInput.setSelectionRange(pos + rubyText.length, pos + rubyText.length);
+        document.getElementById('ruby-popup').style.display = 'none';
+        saveData();
+        updateCharCount();
+        renderPages();
+    });
+
+    document.getElementById('ruby-base-text')?.addEventListener('input', () => {
+        document.getElementById('ruby-preview-base').textContent = document.getElementById('ruby-base-text').value || '漢字';
+    });
+    document.getElementById('ruby-reading')?.addEventListener('input', () => {
+        document.getElementById('ruby-preview-reading').textContent = document.getElementById('ruby-reading').value || 'ふりがな';
+    });
+    document.getElementById('ruby-reading')?.addEventListener('keypress', e => {
+        if (e.key === 'Enter') document.getElementById('ruby-insert-btn').click();
+    });
+
+    const STORAGE_KEYS = {
+        lineGap: 'editor_line_gap',
+        title: 'editor_title',
+        subtitle: 'editor_subtitle',
+        author: 'editor_author',
+        text: 'editor_text',
+        charsPerLine: 'editor_chars_per_line',
+        showGrid: 'editor_show_grid',
+        gridColor: 'editor_grid_color'
+    };
+
+    const KINSOKU_HANGING = '。、）」』】';
+    let CHARS_PER_LINE = 20;
+    const LINES_PER_PAGE = 20;
+
+    // 📌 バックアップ促進リマインダー用の状態
+    const BACKUP_REMINDER_THRESHOLD = 2000; // 前回の保存からこの文字数以上増えたら促す（原稿用紙20字×20行＝400字なので、目安として約5ページ分）
+    let lastSavedLength = parseInt(localStorage.getItem('editor_last_saved_length') || '0', 10);
+    let reminderDismissedAt = parseInt(localStorage.getItem('editor_reminder_dismissed_at') || '0', 10);
+
+    function checkBackupReminder() {
+        const currentLength = textInput.value.length;
+        const sinceSaved = currentLength - lastSavedLength;
+        const sinceDismissed = currentLength - reminderDismissedAt;
+        const reminder = document.getElementById('backup-reminder');
+        if (!reminder) return;
+        if (sinceSaved >= BACKUP_REMINDER_THRESHOLD && sinceDismissed >= BACKUP_REMINDER_THRESHOLD) {
+            reminder.style.display = 'flex';
+        } else {
+            reminder.style.display = 'none';
+        }
+    }
+
+    let allPagesData = [];
+    let currentPageCount = 1;
+    let renderedPages = new Map();
+
+    const titleInput = document.getElementById('title-input');
+    const subtitleInput = document.getElementById('subtitle-input');
+    const authorInput = document.getElementById('author-input');
+    const textInput = document.getElementById('text-input');
+    const charCount = document.getElementById('char-count');
+    const previewArea = document.getElementById('preview-area');
+    const virtualContent = document.getElementById('virtual-content');
+    const currentPageDisplay = document.getElementById('current-page-display');
+    const totalPagesSpan = document.getElementById('total-pages');
+    const jumpInput = document.getElementById('jump-input');
+    const charsPerLineSelect = document.getElementById('chars-per-line');
+    const charsDisplay = document.getElementById('chars-display');
+    const remainingLinesDisplay = document.getElementById('remaining-lines');
+    const showGridCheckbox = document.getElementById('show-grid');
+    const gridColorSelect = document.getElementById('grid-color');
+    const lineGapSelect = document.getElementById('line-gap');
+
+    titleInput.addEventListener('input', () => { saveData(); renderPages(); });
+    subtitleInput.addEventListener('input', () => { saveData(); renderPages(); });
+    authorInput.addEventListener('input', () => { saveData(); renderPages(); });
+    textInput.addEventListener('input', () => { saveData(); updateCharCount(); renderPages(); checkBackupReminder(); });
+
+    charsPerLineSelect.addEventListener('input', () => {
+        CHARS_PER_LINE = parseInt(charsPerLineSelect.value);
+        charsDisplay.textContent = CHARS_PER_LINE;
+        saveData();
+        updateCharCount();
+        renderPages();
+    });
+
+    showGridCheckbox.addEventListener('change', renderPages);
+    gridColorSelect.addEventListener('change', () => { applyGridColor(); saveData(); });
+    lineGapSelect.addEventListener('change', () => { applyLineGap(); saveData(); });
+
+    previewArea.addEventListener('scroll', updateCurrentPage);
+    jumpInput.addEventListener('keypress', e => { if (e.key === 'Enter') jumpToPage(); });
+
+    window.addEventListener('beforeprint', () => {
+        virtualContent.innerHTML = '';
+        allPagesData.forEach((data, i) => {
+            const el = createPageElement(i, data);
+            if (!showGridCheckbox.checked) el.classList.add('no-grid');
+            virtualContent.appendChild(el);
+        });
+    });
+
+    window.addEventListener('afterprint', renderPages);
+
+    function saveData() {
+        localStorage.setItem(STORAGE_KEYS.title, titleInput.value);
+        localStorage.setItem(STORAGE_KEYS.subtitle, subtitleInput.value);
+        localStorage.setItem(STORAGE_KEYS.author, authorInput.value);
+        localStorage.setItem(STORAGE_KEYS.text, textInput.value);
+        localStorage.setItem(STORAGE_KEYS.charsPerLine, CHARS_PER_LINE);
+        localStorage.setItem(STORAGE_KEYS.showGrid, showGridCheckbox.checked);
+        localStorage.setItem(STORAGE_KEYS.gridColor, gridColorSelect.value);
+        localStorage.setItem(STORAGE_KEYS.lineGap, lineGapSelect.value);
+    }
+
+    function loadData() {
+        titleInput.value = localStorage.getItem(STORAGE_KEYS.title) || '';
+        subtitleInput.value = localStorage.getItem(STORAGE_KEYS.subtitle) || '';
+        authorInput.value = localStorage.getItem(STORAGE_KEYS.author) || '';
+        textInput.value = localStorage.getItem(STORAGE_KEYS.text) || '';
+        const savedChars = localStorage.getItem(STORAGE_KEYS.charsPerLine);
+        CHARS_PER_LINE = savedChars ? parseInt(savedChars) : 20;
+        charsPerLineSelect.value = CHARS_PER_LINE.toString();
+        charsDisplay.textContent = CHARS_PER_LINE;
+        showGridCheckbox.checked = localStorage.getItem(STORAGE_KEYS.showGrid) !== 'false';
+        gridColorSelect.value = localStorage.getItem(STORAGE_KEYS.gridColor) || 'green';
+        applyGridColor();
+        lineGapSelect.value = localStorage.getItem(STORAGE_KEYS.lineGap) || '4';
+        applyLineGap();
+        updateCharCount();
+        renderPages();
+        checkBackupReminder();
+    }
+
+    function saveToFile() {
+        const data = {
+            title: titleInput.value,
+            subtitle: subtitleInput.value,
+            author: authorInput.value,
+            text: textInput.value,
+            charsPerLine: CHARS_PER_LINE,
+            showGrid: showGridCheckbox.checked,
+            gridColor: gridColorSelect.value,
+            lineGap: lineGapSelect.value
+        };
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = '原稿用紙エディタ_' + new Date().toISOString().slice(0,10) + '.json';
+        a.click();
+        URL.revokeObjectURL(url);
+        // 📌 保存したので、バックアップの目安をリセットする
+        lastSavedLength = textInput.value.length;
+        reminderDismissedAt = lastSavedLength;
+        localStorage.setItem('editor_last_saved_length', lastSavedLength);
+        localStorage.setItem('editor_reminder_dismissed_at', reminderDismissedAt);
+        const reminder = document.getElementById('backup-reminder');
+        if (reminder) reminder.style.display = 'none';
+    }
+
+    function loadFromFile(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = e => {
+            try {
+                const data = JSON.parse(e.target.result);
+                titleInput.value = data.title || '';
+                subtitleInput.value = data.subtitle || '';
+                authorInput.value = data.author || '';
+                textInput.value = data.text || '';
+                CHARS_PER_LINE = Number(data.charsPerLine) || 20;
+                charsPerLineSelect.value = CHARS_PER_LINE.toString();
+                charsDisplay.textContent = CHARS_PER_LINE;
+                showGridCheckbox.checked = data.showGrid !== false;
+                gridColorSelect.value = data.gridColor || 'green';
+                applyGridColor();
+                lineGapSelect.value = data.lineGap || '4';
+                applyLineGap();
+                saveData();
+                updateCharCount();
+                renderPages();
+                alert('ファイルを読み込みました');
+            } catch (err) {
+                alert('ファイルの形式が正しくありません。\n正しいJSONファイルを選択してください。');
+            }
+        };
+        reader.readAsText(file);
+        event.target.value = '';
+    }
+
+    function clearAll() {
+        if (!confirm('すべての入力内容と保存データが完全に消去されます。\n本当によろしいですか？')) return;
+        titleInput.value = subtitleInput.value = authorInput.value = textInput.value = '';
+        localStorage.clear();
+        CHARS_PER_LINE = 20;
+        charsPerLineSelect.value = '20';
+        charsDisplay.textContent = '20';
+        showGridCheckbox.checked = true;
+        gridColorSelect.value = 'green';
+        applyGridColor();
+        lineGapSelect.value = '4';
+        applyLineGap();
+        updateCharCount();
+        renderPages();
+    }
+
+    function updateCharCount() {
+        const text = textInput.value.replace(/\n/g, '');
+        const totalChars = text.length;
+        const { allLines } = parseTextToLines();
+        const totalLines = allLines.length;
+        let linesInPage = totalLines % LINES_PER_PAGE;
+        if (linesInPage === 0 && totalLines > 0) linesInPage = LINES_PER_PAGE;
+        const remaining = LINES_PER_PAGE - linesInPage;
+        const posInLine = totalChars % CHARS_PER_LINE || CHARS_PER_LINE;
+        charCount.textContent = `文字数: ${totalChars} (${linesInPage}行目 ${posInLine}/${CHARS_PER_LINE}文字)`;
+        remainingLinesDisplay.textContent = `残り: ${remaining}行`;
+    }
+
+    function parseTextToLines() {
+        const inputLines = textInput.value.split('\n');
+        const allLines = [];
+        const allHanging = [];
+        const allHangingIndex = [];
+        const allLineStarts = [];
+        let globalPos = 0;
+        inputLines.forEach(line => {
+            let pos = 0;
+            let currentLine = [];
+            let i = 0;
+            let segmentStart = globalPos;
+            while (i < line.length) {
+                currentLine.push({ char: line[i], absIndex: globalPos + i });
+                pos++;
+                i++;
+                if (pos === CHARS_PER_LINE) {
+                    let hanging = '';
+                    let hangingIndex = null;
+                    if (i < line.length && KINSOKU_HANGING.includes(line[i])) {
+                        hanging = line[i];
+                        hangingIndex = globalPos + i;
+                        i++;
+                    }
+                    allLines.push(currentLine);
+                    allHanging.push(hanging);
+                    allHangingIndex.push(hangingIndex);
+                    allLineStarts.push(segmentStart);
+                    currentLine = [];
+                    pos = 0;
+                    segmentStart = globalPos + i;
+                }
+            }
+            if (currentLine.length > 0 || line.length === 0) {
+                allLines.push(currentLine);
+                allHanging.push('');
+                allHangingIndex.push(null);
+                allLineStarts.push(segmentStart);
+            }
+            globalPos += line.length + 1; // +1 は改行文字の分
+        });
+        return { allLines, allHanging, allHangingIndex, allLineStarts };
+    }
+
+    // クリックされた原文中の位置(absIndex)まで、入力欄をスクロールしてカーソルを合わせる
+    function getTextareaCaretPosition(textarea, position) {
+        const mirror = document.createElement('div');
+        const computed = window.getComputedStyle(textarea);
+        // 幅(width)は、textarea側のスクロールバーの有無によってclientWidthが変わるため、
+        // ここでは含めず、後でclientWidthを使って個別に設定する
+        const properties = [
+            'boxSizing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+            'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
+            'fontStyle', 'fontVariant', 'fontWeight', 'fontSize', 'lineHeight', 'fontFamily',
+            'textAlign', 'textTransform', 'textIndent', 'letterSpacing', 'wordSpacing'
+        ];
+        mirror.style.position = 'absolute';
+        mirror.style.visibility = 'hidden';
+        mirror.style.top = '0';
+        mirror.style.left = '-9999px';
+        mirror.style.whiteSpace = 'pre-wrap';
+        mirror.style.wordWrap = 'break-word';
+        mirror.style.overflowWrap = 'break-word';
+        properties.forEach(prop => { mirror.style[prop] = computed[prop]; });
+        mirror.style.height = 'auto';
+        // 📌 修正箇所：textarea.clientWidthは、スクロールバーや境界線を除いた
+        // 「実際に文字が折り返される幅」と一致する。mirrorには境界線を描画させない
+        // （borderStyleを設定していないため実質0扱い）ので、この値をそのまま
+        // width（border-box基準）に設定すれば、スクロールバーの有無に関わらず
+        // 常にtextareaと同じ折り返し幅で計算できる。
+        mirror.style.width = textarea.clientWidth + 'px';
+        document.body.appendChild(mirror);
+
+        const value = textarea.value;
+        const before = value.substring(0, position);
+        const after = value.substring(position) || '\u200b';
+
+        mirror.textContent = before;
+        const span = document.createElement('span');
+        span.textContent = after.charAt(0);
+        mirror.appendChild(span);
+
+        const top = span.offsetTop;
+        const height = span.offsetHeight || parseFloat(computed.lineHeight) || 20;
+
+        document.body.removeChild(mirror);
+        return { top, height };
+    }
+
+    function scrollToTextPosition(position) {
+        if (position === null || position === undefined) return;
+        const clamped = Math.max(0, Math.min(position, textInput.value.length));
+        const caret = getTextareaCaretPosition(textInput, clamped);
+        const targetScrollTop = caret.top - (textInput.clientHeight / 2) + (caret.height / 2);
+        textInput.scrollTop = Math.max(0, targetScrollTop);
+        textInput.focus();
+        textInput.setSelectionRange(clamped, Math.min(clamped + 1, textInput.value.length));
+    }
+
+    // 指定した範囲(start〜end)までスクロールして選択状態にする（検索・置換用）
+    function selectTextRange(start, end) {
+        const clampedStart = Math.max(0, Math.min(start, textInput.value.length));
+        const clampedEnd = Math.max(clampedStart, Math.min(end, textInput.value.length));
+        const caret = getTextareaCaretPosition(textInput, clampedStart);
+        const targetScrollTop = caret.top - (textInput.clientHeight / 2) + (caret.height / 2);
+        textInput.scrollTop = Math.max(0, targetScrollTop);
+        textInput.focus();
+        textInput.setSelectionRange(clampedStart, clampedEnd);
+    }
+
+    let lastSearchMatchStart = null;
+    let lastSearchMatchEnd = null;
+
+    function findNextOccurrence(fromPos) {
+        const statusEl = document.getElementById('search-status');
+        const term = document.getElementById('search-text').value;
+        if (!term) {
+            statusEl.textContent = '検索する文字列を入力してください。';
+            return null;
+        }
+        const text = textInput.value;
+        let idx = text.indexOf(term, fromPos);
+        let wrapped = false;
+        if (idx === -1) {
+            idx = text.indexOf(term, 0);
+            wrapped = true;
+        }
+        if (idx === -1) {
+            statusEl.textContent = '見つかりませんでした。';
+            lastSearchMatchStart = null;
+            lastSearchMatchEnd = null;
+            return null;
+        }
+        lastSearchMatchStart = idx;
+        lastSearchMatchEnd = idx + term.length;
+        selectTextRange(lastSearchMatchStart, lastSearchMatchEnd);
+        statusEl.textContent = wrapped ? '先頭に戻って見つかりました。' : '見つかりました。';
+        return idx;
+    }
+
+    document.getElementById('search-next-btn')?.addEventListener('click', () => {
+        const from = lastSearchMatchEnd !== null ? lastSearchMatchEnd : (textInput.selectionEnd || 0);
+        findNextOccurrence(from);
+    });
+
+    document.getElementById('replace-btn')?.addEventListener('click', () => {
+        const term = document.getElementById('search-text').value;
+        const repl = document.getElementById('replace-text').value;
+        const statusEl = document.getElementById('search-status');
+        if (!term) {
+            statusEl.textContent = '検索する文字列を入力してください。';
+            return;
+        }
+        const selStart = textInput.selectionStart;
+        const selEnd = textInput.selectionEnd;
+        const selectedText = textInput.value.substring(selStart, selEnd);
+        // 現在選択されている範囲が、直前に検索でヒットした箇所と一致していれば置換する
+        if (lastSearchMatchStart !== null && selStart === lastSearchMatchStart && selEnd === lastSearchMatchEnd && selectedText === term) {
+            textInput.value = textInput.value.substring(0, selStart) + repl + textInput.value.substring(selEnd);
+            saveData();
+            updateCharCount();
+            renderPages();
+            const nextFrom = selStart + repl.length;
+            lastSearchMatchStart = null;
+            lastSearchMatchEnd = null;
+            findNextOccurrence(nextFrom);
+        } else {
+            // まだ何も検索されていない場合は、先に次を検索する
+            findNextOccurrence(textInput.selectionEnd || 0);
+        }
+    });
+
+    document.getElementById('replace-all-btn')?.addEventListener('click', () => {
+        const term = document.getElementById('search-text').value;
+        const repl = document.getElementById('replace-text').value;
+        const statusEl = document.getElementById('search-status');
+        if (!term) {
+            statusEl.textContent = '検索する文字列を入力してください。';
+            return;
+        }
+        const parts = textInput.value.split(term);
+        const count = parts.length - 1;
+        if (count === 0) {
+            statusEl.textContent = '見つかりませんでした。';
+            return;
+        }
+        textInput.value = parts.join(repl);
+        saveData();
+        updateCharCount();
+        renderPages();
+        lastSearchMatchStart = null;
+        lastSearchMatchEnd = null;
+        statusEl.textContent = `${count}件を置換しました。`;
+    });
+// 🔧 重要な修正箇所：createPageElement関数
+    function createPageElement(pageIndex, pageData) {
+        const { title, subtitle, author, lines, hangings, hangingIndexes, lineStarts, pageNum, totalPages } = pageData;
+        const page = document.createElement('div');
+        page.className = 'page color-' + gridColorSelect.value;
+
+        const header = document.createElement('div');
+        header.className = 'page-header';
+        if (title) {
+            const titleDiv = document.createElement('div');
+            titleDiv.className = 'page-title';
+            titleDiv.textContent = title;
+            header.appendChild(titleDiv);
+        }
+        if (subtitle) {
+            const subtitleDiv = document.createElement('div');
+            subtitleDiv.className = 'page-subtitle';
+            subtitleDiv.textContent = subtitle;
+            header.appendChild(subtitleDiv);
+        }
+        page.appendChild(header);
+
+        const gridContainer = document.createElement('div');
+        gridContainer.className = 'grid-container';
+        const gridWrapper = document.createElement('div');
+        gridWrapper.className = 'grid-wrapper';
+
+        for (let row = 0; row < CHARS_PER_LINE; row++) {
+            const gridRow = document.createElement('div');
+            gridRow.className = 'grid-row';
+            gridRow.style.height = (100 / CHARS_PER_LINE).toFixed(2) + '%';
+
+            // 🔧 修正：21列にして11列目を特殊マーク欄にする
+            for (let col = 0; col < 21; col++) {
+                const cell = document.createElement('div');
+                cell.className = 'grid-cell';
+                cell.style.width = (100 / 21).toFixed(2) + '%';
+
+                if (col === 10) {
+                    // 11列目は特殊マーク欄
+                    cell.classList.add('marker-line');
+                    if (row === 0) cell.classList.add('first-char');
+                    if (row === CHARS_PER_LINE - 1) cell.classList.add('last-char');
+                    if (row === 3) {
+                        const bracketTop = document.createElement('div');
+                        bracketTop.className = 'marker-bracket marker-top';
+                        bracketTop.textContent = '】';
+                        cell.appendChild(bracketTop);
+                    }
+                    if (row === CHARS_PER_LINE - 4) {
+                        const bracketBottom = document.createElement('div');
+                        bracketBottom.className = 'marker-bracket marker-bottom';
+                        bracketBottom.textContent = '【';
+                        cell.appendChild(bracketBottom);
+                    }
+                } else {
+                    // 通常の文字セル（0-9列目と11-20列目）
+                    const lineIndex = col > 10 ? col - 1 : col;
+                    if (lineIndex < lines.length && row < lines[lineIndex].length) {
+                        const charData = lines[lineIndex][row];
+                        const charSpan = document.createElement('span');
+                        charSpan.className = 'char';
+                        charSpan.textContent = charData.char;
+                        cell.appendChild(charSpan);
+                        // 📌 クリックしたら入力欄のこの文字の位置までスクロール＆カーソル移動
+                        cell.style.cursor = 'text';
+                        cell.addEventListener('click', () => {
+                            scrollToTextPosition(charData.absIndex);
+                        });
+                    } else if (lineIndex < lines.length) {
+                        // 文字がまだ入っていないマス（その行の末尾より後ろ）をクリックした場合、
+                        // その行の一番近い書き込み位置までジャンプする
+                        const lineArr = lines[lineIndex];
+                        let clickIndex = null;
+                        if (lineArr.length > 0) {
+                            clickIndex = lineArr[lineArr.length - 1].absIndex + 1;
+                        } else if (lineStarts && lineStarts[lineIndex] !== null && lineStarts[lineIndex] !== undefined) {
+                            clickIndex = lineStarts[lineIndex];
+                        }
+                        if (clickIndex !== null) {
+                            cell.style.cursor = 'text';
+                            cell.addEventListener('click', () => {
+                                scrollToTextPosition(clickIndex);
+                            });
+                        }
+                    }
+                    if (row === CHARS_PER_LINE - 1 && lineIndex < hangings.length && hangings[lineIndex]) {
+                        const hangingSpan = document.createElement('div');
+                        hangingSpan.className = 'hanging';
+                        hangingSpan.textContent = hangings[lineIndex];
+                        hangingSpan.style.pointerEvents = 'auto';
+                        hangingSpan.style.cursor = 'text';
+                        const hangIdx = hangingIndexes && lineIndex < hangingIndexes.length ? hangingIndexes[lineIndex] : null;
+                        if (hangIdx !== null && hangIdx !== undefined) {
+                            hangingSpan.addEventListener('click', (e) => {
+                                e.stopPropagation();
+                                scrollToTextPosition(hangIdx);
+                            });
+                        }
+                        cell.appendChild(hangingSpan);
+                    }
+                }
+                gridRow.appendChild(cell);
+            }
+            gridWrapper.appendChild(gridRow);
+        }
+        gridContainer.appendChild(gridWrapper);
+        page.appendChild(gridContainer);
+
+        const footer = document.createElement('div');
+        footer.className = 'page-footer';
+        if (author) {
+            const authorDiv = document.createElement('div');
+            authorDiv.className = 'page-author';
+            authorDiv.textContent = author;
+            footer.appendChild(authorDiv);
+        }
+        const pageNumDiv = document.createElement('div');
+        pageNumDiv.className = 'page-number';
+        pageNumDiv.textContent = totalPages === 1 ? '1' : `${pageNum} / ${totalPages}`;
+        footer.appendChild(pageNumDiv);
+        page.appendChild(footer);
+
+        return page;
+    }
+
+    function renderPages() {
+        const title = titleInput.value || '';
+        const subtitle = subtitleInput.value || '';
+        const author = authorInput.value || '';
+        const { allLines, allHanging, allHangingIndex, allLineStarts } = parseTextToLines();
+
+        const totalLines = allLines.length || 1;
+        currentPageCount = Math.max(1, Math.ceil(totalLines / LINES_PER_PAGE));
+        totalPagesSpan.textContent = currentPageCount;
+        jumpInput.max = currentPageCount;
+
+        allPagesData = [];
+        for (let p = 0; p < currentPageCount; p++) {
+            const startLine = p * LINES_PER_PAGE;
+            const lines = [];
+            const hangings = [];
+            const hangingIndexes = [];
+            const lineStarts = [];
+            for (let line = 0; line < LINES_PER_PAGE; line++) {
+                const lineIndex = startLine + line;
+                lines.push(lineIndex < allLines.length ? allLines[lineIndex] : []);
+                hangings.push(lineIndex < allHanging.length ? allHanging[lineIndex] : '');
+                hangingIndexes.push(lineIndex < allHangingIndex.length ? allHangingIndex[lineIndex] : null);
+                lineStarts.push(lineIndex < allLineStarts.length ? allLineStarts[lineIndex] : null);
+            }
+            allPagesData.push({
+                title, subtitle, author, lines, hangings, hangingIndexes, lineStarts,
+                pageNum: p + 1,
+                totalPages: currentPageCount
+            });
+        }
+
+        virtualContent.innerHTML = '';
+        renderedPages.clear();
+
+        for (let i = 0; i < currentPageCount; i++) {
+            const pageElement = createPageElement(i, allPagesData[i]);
+            virtualContent.appendChild(pageElement);
+            renderedPages.set(i, pageElement);
+        }
+
+        updateCurrentPage();
+    }
+
+    function updateCurrentPage() {
+        const pages = Array.from(renderedPages.values());
+        let currentPageIndex = 0;
+        for (let i = 0; i < pages.length; i++) {
+            const rect = pages[i].getBoundingClientRect();
+            const previewRect = previewArea.getBoundingClientRect();
+            if (rect.top <= previewRect.top + 100 && rect.bottom > previewRect.top) {
+                currentPageIndex = i;
+                break;
+            }
+        }
+        currentPageDisplay.textContent = currentPageIndex + 1;
+        jumpInput.value = currentPageIndex + 1;
+    }
+
+    function jumpToPage() {
+        const targetPage = parseInt(jumpInput.value, 10);
+        if (targetPage >= 1 && targetPage <= currentPageCount) {
+            renderedPages.get(targetPage - 1)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    }
+
+    function jumpToPrevPage() {
+        const current = parseInt(currentPageDisplay.textContent, 10);
+        if (current > 1) {
+            jumpInput.value = current - 1;
+            jumpToPage();
+        }
+    }
+
+    function jumpToNextPage() {
+        const current = parseInt(currentPageDisplay.textContent, 10);
+        if (current < currentPageCount) {
+            jumpInput.value = current + 1;
+            jumpToPage();
+        }
+    }
+
+    function createNewPage() {
+        const { allLines } = parseTextToLines();
+        const totalLines = allLines.length;
+
+        if (totalLines === 0) {
+            alert('まだ何も入力されていません。');
+            return;
+        }
+
+        let linesInCurrentPage = totalLines % LINES_PER_PAGE;
+        if (linesInCurrentPage === 0) {
+            linesInCurrentPage = LINES_PER_PAGE;
+        }
+
+        const remainingFullLines = LINES_PER_PAGE - linesInCurrentPage;
+
+        const lastLine = allLines[totalLines - 1] || [];
+        const trimmedChars = lastLine.filter(item => item.char.trim() !== '');
+        const charsInLastLine = trimmedChars.length;
+
+        let linesToAdd = remainingFullLines;
+
+        if (charsInLastLine > 0) {
+            linesToAdd += 1;
+        }
+
+        linesToAdd += 1;
+
+        if (remainingFullLines === 0 && charsInLastLine === CHARS_PER_LINE) {
+            linesToAdd = 1;
+        }
+
+        if (linesToAdd <= 1) {
+            alert('現在のページはすでに満杯です。');
+            return;
+        }
+
+        textInput.value += '\n'.repeat(linesToAdd);
+
+        textInput.focus();
+        textInput.setSelectionRange(textInput.value.length, textInput.value.length);
+        textInput.scrollTop = textInput.scrollHeight;
+
+        saveData();
+
+        setTimeout(() => {
+            renderPages();
+
+            setTimeout(() => {
+                const newTotalLines = parseTextToLines().allLines.length;
+                const newPageIndex = Math.ceil(newTotalLines / LINES_PER_PAGE) - 1;
+                const targetPage = renderedPages.get(newPageIndex);
+                if (targetPage) {
+                    targetPage.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+            }, 100);
+        }, 100);
+    }
+
+    // ⚠️ 【新規追加】数字を漢数字に変換する関数
+    function convertToKansuji() {
+        const cursorPos = textInput.selectionStart;
+        const cursorEnd = textInput.selectionEnd;
+        
+        // 漢数字変換マップ
+        const kansujiMap = {
+            '0': '〇', '1': '一', '2': '二', '3': '三', '4': '四',
+            '5': '五', '6': '六', '7': '七', '8': '八', '9': '九'
+        };
+        
+        // 全角記号変換マップ
+        const symbolMap = {
+            '%': '％',
+            '(': '（',
+            ')': '）',
+            '.': '・'
+        };
+        
+        // テキスト全体を変換
+        let convertedText = textInput.value;
+        
+        // 数字を漢数字に変換
+        convertedText = convertedText.replace(/[0-9]/g, match => kansujiMap[match]);
+        
+        // 記号を全角に変換
+        convertedText = convertedText.replace(/[%().]/g, match => symbolMap[match] || match);
+        
+        // 変換結果を適用
+        textInput.value = convertedText;
+        
+        // カーソル位置を維持（変換による文字数変化を考慮）
+        textInput.setSelectionRange(cursorPos, cursorEnd);
+        textInput.focus();
+        
+        // データ保存と再描画
+        saveData();
+        updateCharCount();
+        renderPages();
+        
+        alert('数字を漢数字に変換しました');
+    }
+
+    function applyGridColor() {
+        document.querySelectorAll('.page').forEach(page => {
+            page.className = page.className.replace(/color-\w+/, `color-${gridColorSelect.value}`);
+        });
+    }
+
+    function applyLineGap() {
+        document.documentElement.style.setProperty('--line-gap', lineGapSelect.value + 'px');
+    }
+});
+</script>
+</body>
+</html>
