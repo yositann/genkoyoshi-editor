@@ -4,6 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>原稿用紙エディタ（ファイル保存機能付き）</title>
+    <!-- Google Fonts（手書き風フォント）の読み込み。使わない場合はこの3行を削除しても動作します -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Yomogi&family=Klee+One&family=Kiwi+Maru&family=Zen+Kurenaido&family=Yusei+Magic&display=swap" rel="stylesheet">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: "MS Mincho", "Hiragino Mincho ProN", serif; height: 100vh; overflow: hidden; }
@@ -108,6 +112,11 @@
             direction: ltr !important;
             background: white;
         }
+        .settings-details { margin-bottom: 12px; background: white; border: 1px solid #ddd; border-radius: 5px; padding: 6px 10px 0; }
+        .settings-details > summary { cursor: pointer; font-size: 14px; font-weight: bold; color: #667eea; padding: 4px 0 8px; }
+        .settings-details .chars-per-line-selector { margin-bottom: 10px; }
+        #input-area { overflow-y: auto !important; }
+        #text-input { min-height: 180px; }
         #bottom-info { display: flex; justify-content: space-between; align-items: center; padding: 10px; background: white; border-radius: 5px; margin-top: 10px; }
         #char-count { font-weight: bold; color: #667eea; }
 
@@ -127,9 +136,9 @@
         .page-author { font-size: 14px; }
         .page-number { font-size: 14px; position: absolute; left: 50%; transform: translateX(-50%); }
         .grid-container { width: 100%; height: calc(100% - 80px); margin-top: 20px; position: relative; border: 2px solid var(--bracket-color, #008000); box-sizing: border-box; }
-        .grid-wrapper { display: table; width: 100%; height: 100%; border-collapse: separate; border-spacing: var(--line-gap, 0px) 0; direction: rtl; }
+        .grid-wrapper { display: table; table-layout: fixed; width: 100%; height: 100%; border-collapse: separate; border-spacing: var(--line-gap, 0px) 0; direction: rtl; }
         .grid-row { display: table-row; height: 5%; direction: ltr; }
-        .grid-cell { display: table-cell; border: 1px solid var(--grid-color, #90EE90); position: relative; vertical-align: middle; text-align: center; }
+        .grid-cell { display: table-cell; border: 1px solid var(--grid-color, #90EE90); position: relative; vertical-align: middle; text-align: center; padding: 0; line-height: 1; }
         .no-grid .grid-cell { border: none !important; }
         .marker-line { background: white; border: none !important; }
         .marker-line.first-char { border-top: 1px solid var(--grid-color) !important; }
@@ -141,9 +150,75 @@
         .color-brown { --grid-color: #D2B48C; --bracket-color: #8B4513; }
         .marker-top { top: 15%; left: 50%; transform: translate(-50%, 0) rotate(-90deg); }
         .marker-bottom { bottom: 15%; left: 50%; transform: translate(-50%, 0) rotate(-90deg); }
-        .char { font-size: 16.56px; writing-mode: vertical-rl; text-orientation: upright; display: inline-block; position: relative; }
+        .char { font-size: 16.56px; writing-mode: vertical-rl; text-orientation: upright; display: inline-block; position: relative; width: 1em; height: 1em; line-height: 1; overflow: visible; vertical-align: middle; }
         .ruby-text { position: absolute; right: -10px; top: 50%; transform: translateY(-50%); font-size: 8px; writing-mode: horizontal-tb; white-space: nowrap; color: #333; }
         .hanging { position: absolute; bottom: -8px; right: -8px; font-size: 14px; z-index: 3; pointer-events: none; }
+
+        /* 本文のフォント（選択欄で切り替え。初期値は明朝） */
+        :root { --manuscript-font: "MS Mincho", "Hiragino Mincho ProN", serif; }
+        .char, .hanging, .ruby-text { font-family: var(--manuscript-font); }
+
+        /* 太字（太字の字体がないフォントでも、はっきり太く見えるように縁取りを足しています） */
+        .char.bold { font-weight: 700; -webkit-text-stroke: 0.45px currentColor; }
+
+        /* ===== 冊子レイアウト（A4縦書き・マス目なし） ===== */
+        #booklet-screen { display: none; position: fixed; inset: 0; z-index: 9997; background: #4a4a4a; --bk-fs: 13pt; --bk-lh: 1.8; --bk-scale: 0.7; }
+        #booklet-screen.open { display: flex; }
+        #bk-controls { width: 340px; flex: none; background: #f5f5f5; padding: 16px; overflow-y: auto; border-right: 2px solid #ccc; font-family: "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; font-size: 14px; color: #333; }
+        #bk-controls h2 { font-size: 18px; margin-bottom: 8px; color: #444; }
+        #bk-controls .bk-note { font-size: 12px; color: #666; line-height: 1.6; margin-bottom: 12px; }
+        #bk-controls fieldset { border: 1px solid #ccc; border-radius: 6px; padding: 8px 10px 4px; margin-bottom: 12px; background: white; }
+        #bk-controls legend { font-weight: bold; font-size: 13px; padding: 0 4px; color: #667eea; }
+        .bk-row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+        .bk-row > label { min-width: 6.5em; }
+        .bk-row input[type=number], .bk-row input[type=text], .bk-row select { padding: 4px 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; }
+        .bk-row input[type=number] { width: 5.2em; }
+        .bk-row input[type=text] { flex: 1; min-width: 8em; }
+        .bk-check { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; cursor: pointer; }
+        #bk-controls button { padding: 8px 14px; font-size: 14px; margin: 0 6px 6px 0; }
+        #bk-info { font-size: 12px; line-height: 1.7; color: #444; background: #eef; border-radius: 6px; padding: 8px 10px; margin-top: 8px; }
+        #bk-preview { flex: 1; overflow: auto; padding: 24px 12px; }
+        .bk-page-wrap { position: relative; width: calc(210mm * var(--bk-scale)); height: calc(297mm * var(--bk-scale)); margin: 0 auto 24px; flex: none; }
+        .bk-page { position: absolute; left: 0; top: 0; width: 210mm; height: 297mm; background: white; box-shadow: 0 2px 14px rgba(0,0,0,0.5); transform: scale(var(--bk-scale)); transform-origin: 0 0; overflow: hidden; color: #000; }
+        .bk-text { position: absolute; writing-mode: vertical-rl; text-orientation: mixed; overflow: hidden; font-family: var(--manuscript-font); font-size: var(--bk-fs); line-height: var(--bk-lh); line-break: strict; text-align: start; color: #000; }
+        #booklet-screen.bk-justify .bk-text { text-align: justify; text-justify: inter-character; }
+        #bk-measure { left: -20000px; top: 0; visibility: hidden; pointer-events: none; }
+        .bk-text p { margin: 0; }
+        .bk-text b { font-weight: 700; -webkit-text-stroke: 0.03em currentColor; }
+        .bk-text rt { font-size: 0.5em; line-height: 1; }
+        .bk-chapter { font-size: 1.4em; font-weight: 700; margin-inline-start: 4em !important; margin-block-end: 1.2em !important; text-align: start; }
+        .bk-section { font-weight: 700; margin-inline-start: 2em !important; margin-block: 0.6em !important; text-align: start; }
+        .bk-toc-title { font-size: 1.4em; font-weight: 700; margin-inline-start: 6em !important; margin-block-end: 1.2em !important; text-align: start; letter-spacing: 0.2em; }
+        .bk-toc-line { display: flex; height: 100%; box-sizing: border-box; text-align: start; }
+        .bk-toc-line.lv2 { padding-top: 1.5em; }
+        .bk-toc-line .t { white-space: nowrap; flex: 0 1 auto; }
+        /* 目次の点線は、背景ではなく文字（・）で描く（背景は印刷設定でオフだと印刷されないため） */
+        .bk-toc-line .lead { flex: 1 1 0; min-height: 0; margin: 0.3em 0; overflow: hidden; text-align: center; white-space: nowrap; }
+        .bk-toc-line .lead::before { content: "・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・・"; text-orientation: upright; letter-spacing: 0.1em; }
+        .bk-toc-line .pg { text-combine-upright: all; flex: none; }
+        .bk-pageno { position: absolute; text-align: center; font-size: 9pt; font-family: serif; writing-mode: horizontal-tb; }
+        .bk-running { position: absolute; text-align: center; font-size: 8pt; color: #555; writing-mode: horizontal-tb; }
+        .bk-cover { position: absolute; inset: 0; writing-mode: vertical-rl; font-family: var(--manuscript-font); color: #000; }
+        .bk-cover .frame { position: absolute; inset: 14mm; border: 0.5mm solid #000; }
+        .bk-page, .bk-page * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .bk-cover .frame2 { position: absolute; inset: 17mm; border: 0.2mm solid #000; }
+        .bk-cover .ct { position: absolute; right: 75mm; top: 55mm; font-size: 34pt; font-weight: 700; line-height: 1.4; max-height: 200mm; }
+        .bk-cover .cs { position: absolute; right: 108mm; top: 80mm; font-size: 16pt; line-height: 1.5; max-height: 180mm; }
+        .bk-cover .ca { position: absolute; left: 50mm; bottom: 45mm; font-size: 16pt; }
+        .bk-colophon { position: absolute; left: 35mm; bottom: 40mm; writing-mode: vertical-rl; font-family: var(--manuscript-font); font-size: 10pt; line-height: 2; color: #000; }
+        .bk-colophon div { margin-block-end: 0.5em; }
+
+        @media print {
+            body.booklet-open #main-app, body.booklet-open #splash-screen, body.booklet-open #manual-screen,
+            body.booklet-open #ruby-popup, body.booklet-open #search-popup { display: none !important; }
+            body.booklet-open { height: auto !important; overflow: visible !important; background: white !important; }
+            body.booklet-open #booklet-screen { position: static !important; display: block !important; background: none !important; --bk-scale: 1 !important; }
+            body.booklet-open #bk-controls, body.booklet-open #bk-measure { display: none !important; }
+            body.booklet-open #bk-preview { display: block !important; overflow: visible !important; padding: 0 !important; }
+            body.booklet-open .bk-page-wrap { width: 210mm !important; height: 297mm !important; margin: 0 !important; break-after: page; page-break-after: always; }
+            body.booklet-open .bk-page-wrap:last-child { break-after: auto; page-break-after: auto; }
+            body.booklet-open .bk-page { transform: none !important; box-shadow: none !important; }
+        }
 
         @media print {
             #input-area, #splash-screen, #manual-screen, #ruby-popup { display: none !important; }
@@ -164,6 +239,9 @@
             ・入力は左側のテキストエリアで行います<br>
             ・右側に原稿用紙プレビューがリアルタイムで表示されます<br>
             ・ルビ、禁則処理、ページジャンプ、ファイル保存対応<br>
+            ・本文のフォント（明朝／手書き風）を切り替えられます<br>
+            ・選択した範囲を太字にできます（Ctrl+B）<br>
+            ・マス目なしのA4縦書き冊子（表紙・目次・奥付つき）を印刷できます<br>
             ・印刷もブラウザの印刷機能でA4縦にきれいに出力できます
         </p>
         <div class="button-container">
@@ -187,7 +265,8 @@
             <li>サブタイトル：副題や章名を入力します（タイトルの下に表示）</li>
             <li>作者名：執筆者の名前を入力します（各ページの左下に表示）</li>
             <li>本文入力欄：ここに本文を入力します</li>
-            <li>スクロール無し：左側の入力エリアの画面はスクロールしません</li>
+            <li>「表示の設定」：マス目の色・行間・本文のフォント・1行の文字数は、ここをクリックして開くと変更できます（普段は、本文入力欄を広く使うため、たたんであります）</li>
+            <li>左側の入力エリアは、画面が小さいときだけスクロールします</li>
         </ul>
         <p><strong>右側：プレビューエリア</strong></p>
         <p>入力した内容が原稿用紙形式で表示されます。スクロールして全ページを確認できます。</p>
@@ -201,8 +280,9 @@
                 11行目は特殊なマーク欄（【】記号）があります
                 <br><br>
                 <strong>💡 ヒント：</strong> 文字数カウンターで現在の入力状況を確認できます。<br>
-                例：「文字数: 245 (12行目 5/20文字)」→ 12行目の5文字目まで入力済み<br>
-                「残り: 9行」→ このページにあと9行入力できる
+                例：「文字数: 245 (12行目 5/20文字)」→ 12行目に5文字入力済み（文字数の合計は245文字）<br>
+                「残り: 8行」→ 12行目の次の行から数えて、このページにあと8行入力できる<br>
+                ※「12行目 5/20文字」は、実際に原稿用紙に配置された最終行の文字数です。改行（段落）があっても、ずれません。
             </li>
             <li><strong>禁則処理について</strong><br>
                 句点（。）、読点（、）、閉じ括弧（）」』】）が行末に来た場合、自動的にマスの外（右下）に小さく表示されます。これを「ぶら下げ方式」といい、正式な原稿用紙のルールです。
@@ -231,7 +311,47 @@
             <li><strong>マス目表示の切り替え</strong><br>
                 「マス目表示」チェックボックスで、印刷時のマス目の表示/非表示を切り替えられます。清書用には非表示が便利です。
             </li>
+            <li><strong>本文のフォントの選択</strong><br>
+                「本文のフォント」の選択欄で、原稿用紙の文字のフォントを切り替えられます（明朝／Yomogi／Klee One／Kiwi Maru／Zen Kurenaido／Yusei Magic）。選んだフォントは、ブラウザの自動保存と、ファイルへの保存に含まれます。手書き風のフォントは、Google Fontsから読み込みます。インターネットにつながっていない場合は、お使いのパソコンにインストールされているフォントが使われ、ない場合は明朝に戻ります。<br>
+                <strong>📌 注意：</strong> フォントによっては、縦書き用の字形（括弧や句読点など）が整っていないことがあります。選んだ後に、「」、。ー…などを入力して、見え方を確かめてください。
+            </li>
+            <li><strong>選択した範囲を太字にする</strong><br>
+                本文入力欄で、太字にしたい文字を選択（ドラッグ）して、「太字」ボタン（または Ctrl+B ／ Mac は ⌘+B）を押すと、その範囲がプレビューで太字になります。すでに太字の範囲を選んで、もう一度押すと、太字が解除されます。一部だけを選んでも、その部分だけ切り替わります。<br>
+                太字の範囲は、本文の中に「｟」（始まり）と「｠」（終わり）という目印の記号を入れて記録します。この記号は、プレビューや印刷には表示されず、文字数にも数えられません。入力欄では見えますが、消さないでください（消すと、太字の範囲がずれます）。<br>
+                <strong>📌 注意：</strong> ① 検索・置換は、記号を含めた本文で動きます。太字の途中をまたぐ言葉は、検索で見つからないことがあります。② 本文をほかのソフト（Wordなど）にコピーすると、目印の記号も一緒にコピーされます。その場合は、「検索・置換」で「｟」と「｠」を、それぞれ空欄に置き換えて、取り除いてください。③ 手書き風のフォントには、太字の字体がないものがあります。その場合は、縁取りを足して、太く見せています。
+            </li>
         </ul>
+
+        <h2>📖 冊子（A4縦書き・マス目なし）の作り方</h2>
+        <p>本文を、マス目のないA4縦書きの冊子に組み直して、印刷やPDF保存ができます。表紙・目次・本文・奥付が付き、目次には、本文のページ番号が自動で入ります。</p>
+        <ol>
+            <li><strong>見出しをつける</strong><br>
+                次の行は、自動で「章（話）の見出し」になり、目次に載ります。<br>
+                ・「第一話　題名」のように、「第〇話」「第〇章」などで始まる短い行（句点「。」を含まないもの）<br>
+                ・「あらすじ」「前書き」「後書き」などだけの行<br>
+                それ以外の行を見出しにしたいときは、その行（複数行も可）を選んで、「章見出し」ボタン（行頭に ■ が付きます）、または「節見出し」ボタン（行頭に ● が付きます）を押します。節見出しは、目次の範囲を「章と節」にすると、目次にも載ります。もう一度押すと、外れます。■と●は、冊子では表示されません（原稿用紙のプレビューには、そのまま表示されます）。</li>
+            <li><strong>「📖 冊子レイアウト」ボタンを押す</strong><br>
+                左側で、文字サイズ、行間、余白、表紙・目次・奥付の有無などを調整すると、右側のプレビューに反映されます。画面左上のタイトル・サブタイトル・作者名の入力欄の内容が、表紙・奥付に使われます。「本文のフォント」の選択も、冊子に使われます。</li>
+            <li><strong>印刷／PDF保存</strong><br>
+                「印刷／PDF保存」ボタンを押し、ブラウザの印刷画面で、次のように設定します。<br>
+                ・用紙サイズ：A4、向き：縦<br>
+                ・余白：なし（または「最小」）<br>
+                ・倍率：100%（拡大・縮小はしない）<br>
+                ・「ヘッダーとフッター」：オフ<br>
+                ・「背景のグラフィック」：オフのままで構いません（表紙の罫線も目次の点線も、背景ではなく線と文字で描いているため）<br>
+                ・両面印刷するとき：「長辺とじ（左右反転）」を選びます。右綴じの縦書きに合わせて、奇数ページと偶数ページで、綴じ代の側が入れ替わります。<br>
+                印刷先に「PDFに保存」を選ぶと、PDFにできます。</li>
+            <li><strong>製本のヒント</strong><br>
+                A4のまま束ねて綴じる場合は、「綴じ代」を広めにとります。二つ折りの中綴じ冊子にする場合は、「総ページ数を4の倍数にそろえる」にチェックを入れ、PDFにしたうえで、PDFビューアーの「小冊子」印刷機能（綴じ方向は「右」）を使います。</li>
+        </ol>
+        <div class="warning-box">
+            <strong>📌 注意：</strong><br>
+            ・冊子の組版は、ブラウザの縦書きの機能で行います。句読点や閉じ括弧が行頭にこないようにする「禁則処理」は、行の途中はブラウザが、ページの切れ目はこのプログラムが行います（ページの先頭に「。」「、」「」」などが来ないように、前のページの末尾に入れるか、直前の文字を次のページへ送ります）。<br>
+            ・ルビ（《　》）は、直前に続く漢字、または「｜」から《　》までの範囲に付きます。<br>
+            ・手書き風のフォントは、縦書き用の字形（括弧や句読点など）が整っていないことがあります。冊子にしたときの見え方を、プレビューで確かめてください。<br>
+            ・ブラウザの種類や、フォントの有無によって、改ページの位置が、わずかにずれることがあります。印刷する前に、必ずプレビューで確認してください。<br>
+            ・段落の始めの1文字下げは、本文に全角スペースを入れたとおりに反映されます。
+        </div>
 
         <h2>🖨️ 印刷方法</h2>
         <ol>
@@ -248,7 +368,7 @@
         <div class="warning-box">
             <strong>⚠️ 重要：</strong><br>
             ・データはお使いのブラウザのローカルストレージに保存されます<br>
-            ・インターネットには送信されません（完全にオフラインで動作）<br>
+            ・入力した文章はインターネットには送信されません（手書き風フォントを選ぶ場合のみ、フォントのファイルをGoogle Fontsから読み込みます）<br>
             ・ブラウザのキャッシュをクリアすると消えてしまいます<br>
             ・重要な作品は定期的にバックアップを取ることをお勧めします<br>
             ・「クリア」ボタンを押すと全てのデータが削除されます（復元不可）
@@ -341,6 +461,10 @@
             <button id="clear-btn">クリア</button>
             <button id="print-btn">印刷</button>
             <button id="ruby-button">ルビを挿入</button>
+            <button id="bold-btn" title="選択した範囲を太字にします（もう一度押すと解除）。Ctrl+B でも使えます" style="background: linear-gradient(135deg, #434343 0%, #000000 100%); font-weight: bold;">太字</button>
+            <button id="h1-btn" title="選択した行を、冊子の「章見出し」にします（行頭に ■ が付きます）。もう一度押すと解除" style="background: linear-gradient(135deg, #5f2c82 0%, #49a09d 100%);">章見出し</button>
+            <button id="h2-btn" title="選択した行を、冊子の「節見出し」にします（行頭に ● が付きます）。もう一度押すと解除" style="background: linear-gradient(135deg, #5f2c82 0%, #49a09d 100%);">節見出し</button>
+            <button id="booklet-btn" title="A4縦書きの冊子レイアウト（表紙・目次・本文・奥付）を作り、印刷／PDF保存します" style="background: linear-gradient(135deg, #f7971e 0%, #ffd200 100%); color: #333; font-weight: bold;">📖 冊子レイアウト</button>
             <button id="search-button" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);">検索・置換</button>
             <button id="convert-kansuji-btn" style="background: linear-gradient(135deg, #FFD700 0%, #FFA500 100%);">数字→漢数字</button>
             <button id="save-btn" style="background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);">ファイルに保存</button>
@@ -357,6 +481,8 @@
             <button id="new-page-btn">新ページ作成</button>
             <div id="remaining-lines">残り: 20行</div>
         </div>
+        <details class="settings-details">
+            <summary>表示の設定（マス目の色・行間・フォント・1行の文字数）</summary>
         <div class="chars-per-line-selector">
             <label for="grid-color">マス目の色:</label>
             <select id="grid-color">
@@ -376,9 +502,21 @@
             </select>
         </div>
         <div class="chars-per-line-selector">
+            <label for="font-select">本文のフォント:</label>
+            <select id="font-select">
+                <option value="mincho">明朝（標準）</option>
+                <option value="yomogi">Yomogi（手書き風）</option>
+                <option value="klee">Klee One（教科書体風）</option>
+                <option value="kiwi">Kiwi Maru（丸みのある手書き風）</option>
+                <option value="kurenaido">Zen Kurenaido（ボールペン風）</option>
+                <option value="yusei">Yusei Magic（マジック風）</option>
+            </select>
+        </div>
+        <div class="chars-per-line-selector">
             <label for="chars-per-line">1行の文字数: <span id="chars-display">20</span>文字</label>
             <input type="range" id="chars-per-line" min="18" max="30" value="20" style="width: 100%; margin-top: 5px;">
         </div>
+        </details>
         <input type="text" class="input-field" id="title-input" placeholder="タイトル名入力">
         <input type="text" class="input-field" id="subtitle-input" placeholder="サブタイトル">
         <input type="text" class="input-field" id="author-input" placeholder="作者名">
@@ -397,6 +535,45 @@
             <div id="virtual-content"></div>
         </div>
     </div>
+</div>
+
+<div id="booklet-screen">
+    <div id="bk-controls">
+        <h2>📖 冊子レイアウト（A4縦書き）</h2>
+        <p class="bk-note">本文を、マス目のないA4縦書きの冊子に組み直します。見出しの行（「第一話　…」「あらすじ」「前書き」「後書き」や、■・●で始まる行）から、目次が自動で作られます。</p>
+        <fieldset>
+            <legend>組み方</legend>
+            <div class="bk-row"><label for="bk-font-size">文字サイズ(pt)</label><input type="number" id="bk-font-size" min="8" max="20" step="0.5"></div>
+            <div class="bk-row"><label for="bk-line-height">行間（倍）</label><input type="number" id="bk-line-height" min="1.2" max="3" step="0.1"></div>
+            <label class="bk-check"><input type="checkbox" id="bk-justify">行末をそろえる（両端揃え）</label>
+            <div class="bk-row"><label for="bk-margin-top">余白 上(mm)</label><input type="number" id="bk-margin-top" min="5" max="80" step="1"></div>
+            <div class="bk-row"><label for="bk-margin-bottom">余白 下(mm)</label><input type="number" id="bk-margin-bottom" min="5" max="80" step="1"></div>
+            <div class="bk-row"><label for="bk-margin-outer">余白 外側(mm)</label><input type="number" id="bk-margin-outer" min="5" max="60" step="1"></div>
+            <div class="bk-row"><label for="bk-margin-gutter">綴じ代(mm)</label><input type="number" id="bk-margin-gutter" min="5" max="80" step="1"></div>
+        </fieldset>
+        <fieldset>
+            <legend>構成</legend>
+            <label class="bk-check"><input type="checkbox" id="bk-cover">表紙を付ける</label>
+            <label class="bk-check"><input type="checkbox" id="bk-toc">目次を付ける</label>
+            <div class="bk-row"><label for="bk-toc-level">目次の範囲</label><select id="bk-toc-level"><option value="chapter">章（話）のみ</option><option value="section">章と節</option></select></div>
+            <label class="bk-check"><input type="checkbox" id="bk-chapter-break">章（話）ごとに改ページ</label>
+            <label class="bk-check"><input type="checkbox" id="bk-running">各ページの上に書名を入れる（柱）</label>
+            <label class="bk-check"><input type="checkbox" id="bk-colophon">奥付を付ける</label>
+            <div class="bk-row"><label for="bk-publish-date">発行日</label><input type="text" id="bk-publish-date" placeholder="空欄なら、今日の日付"></div>
+            <div class="bk-row"><label for="bk-publisher">発行者</label><input type="text" id="bk-publisher" placeholder="空欄なら、表示しません"></div>
+            <label class="bk-check"><input type="checkbox" id="bk-pad4">総ページ数を4の倍数にそろえる（白紙を足す）</label>
+        </fieldset>
+        <fieldset>
+            <legend>画面の表示</legend>
+            <div class="bk-row"><label for="bk-scale">表示の倍率</label><select id="bk-scale"><option value="0.5">50%</option><option value="0.7">70%</option><option value="0.85">85%</option><option value="1">100%</option></select></div>
+        </fieldset>
+        <button id="bk-update-btn" style="background:#4facfe;">更新</button>
+        <button id="bk-print-btn" style="background:#11998e;">印刷／PDF保存</button>
+        <button id="bk-close-btn" style="background:#999;">閉じる</button>
+        <div id="bk-info"></div>
+    </div>
+    <div id="bk-preview"></div>
+    <div id="bk-measure" class="bk-text"></div>
 </div>
 
 <script>
@@ -431,6 +608,7 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
     document.getElementById('clear-btn')?.addEventListener('click', clearAll);
     document.getElementById('print-btn')?.addEventListener('click', () => window.print());
     document.getElementById('convert-kansuji-btn')?.addEventListener('click', convertToKansuji);
+    document.getElementById('bold-btn')?.addEventListener('click', toggleBold);
     document.getElementById('ruby-button')?.addEventListener('click', () => {
         document.getElementById('ruby-popup').style.display = 'flex';
         document.getElementById('ruby-base-text').value = '';
@@ -518,12 +696,17 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
         text: 'editor_text',
         charsPerLine: 'editor_chars_per_line',
         showGrid: 'editor_show_grid',
-        gridColor: 'editor_grid_color'
+        gridColor: 'editor_grid_color',
+        font: 'editor_font'
     };
 
     const KINSOKU_HANGING = '。、）」』】';
     let CHARS_PER_LINE = 20;
     const LINES_PER_PAGE = 20;
+
+    // 🅱 太字の範囲を記録する目印（本文中に埋め込む。プレビュー・印刷・文字数には出ない）
+    const BOLD_OPEN = '｟';   // 太字の始まり（U+FF5F）
+    const BOLD_CLOSE = '｠';  // 太字の終わり（U+FF60）
 
     // 📌 バックアップ促進リマインダー用の状態
     const BACKUP_REMINDER_THRESHOLD = 2000; // 前回の保存からこの文字数以上増えたら促す（原稿用紙20字×20行＝400字なので、目安として約5ページ分）
@@ -564,10 +747,34 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
     const gridColorSelect = document.getElementById('grid-color');
     const lineGapSelect = document.getElementById('line-gap');
 
+    // 🔤 本文フォントの選択
+    const fontSelect = document.getElementById('font-select');
+    const FONT_MAP = {
+        mincho:    '"MS Mincho", "Hiragino Mincho ProN", serif',
+        yomogi:    '"Yomogi", "MS Mincho", "Hiragino Mincho ProN", serif',
+        klee:      '"Klee One", "MS Mincho", "Hiragino Mincho ProN", serif',
+        kiwi:      '"Kiwi Maru", "MS Mincho", "Hiragino Mincho ProN", serif',
+        kurenaido: '"Zen Kurenaido", "MS Mincho", "Hiragino Mincho ProN", serif',
+        yusei:     '"Yusei Magic", "MS Mincho", "Hiragino Mincho ProN", serif'
+    };
+    function applyFont() {
+        const key = FONT_MAP[fontSelect.value] ? fontSelect.value : 'mincho';
+        document.documentElement.style.setProperty('--manuscript-font', FONT_MAP[key]);
+    }
+    fontSelect.addEventListener('change', () => { applyFont(); saveData(); });
+
     titleInput.addEventListener('input', () => { saveData(); renderPages(); });
     subtitleInput.addEventListener('input', () => { saveData(); renderPages(); });
     authorInput.addEventListener('input', () => { saveData(); renderPages(); });
     textInput.addEventListener('input', () => { saveData(); updateCharCount(); renderPages(); checkBackupReminder(); });
+
+    // 🅱 Ctrl+B（Macは⌘+B）で、選択範囲の太字を切り替える
+    textInput.addEventListener('keydown', e => {
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'b' || e.key === 'B')) {
+            e.preventDefault();
+            toggleBold();
+        }
+    });
 
     charsPerLineSelect.addEventListener('input', () => {
         CHARS_PER_LINE = parseInt(charsPerLineSelect.value);
@@ -604,6 +811,7 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
         localStorage.setItem(STORAGE_KEYS.showGrid, showGridCheckbox.checked);
         localStorage.setItem(STORAGE_KEYS.gridColor, gridColorSelect.value);
         localStorage.setItem(STORAGE_KEYS.lineGap, lineGapSelect.value);
+        localStorage.setItem(STORAGE_KEYS.font, fontSelect.value);
     }
 
     function loadData() {
@@ -620,6 +828,8 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
         applyGridColor();
         lineGapSelect.value = localStorage.getItem(STORAGE_KEYS.lineGap) || '4';
         applyLineGap();
+        fontSelect.value = localStorage.getItem(STORAGE_KEYS.font) || 'mincho';
+        applyFont();
         updateCharCount();
         renderPages();
         checkBackupReminder();
@@ -634,7 +844,9 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
             charsPerLine: CHARS_PER_LINE,
             showGrid: showGridCheckbox.checked,
             gridColor: gridColorSelect.value,
-            lineGap: lineGapSelect.value
+            lineGap: lineGapSelect.value,
+            font: fontSelect.value,
+            booklet: bkSettings
         };
         const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -671,6 +883,13 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
                 applyGridColor();
                 lineGapSelect.value = data.lineGap || '4';
                 applyLineGap();
+                fontSelect.value = data.font || 'mincho';
+                applyFont();
+                if (data.booklet && typeof data.booklet === 'object') {
+                    bkSettings = Object.assign({}, BK_DEFAULTS, data.booklet);
+                    localStorage.setItem(BK_KEY, JSON.stringify(bkSettings));
+                    writeBkControls();
+                }
                 saveData();
                 updateCharCount();
                 renderPages();
@@ -687,6 +906,8 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
         if (!confirm('すべての入力内容と保存データが完全に消去されます。\n本当によろしいですか？')) return;
         titleInput.value = subtitleInput.value = authorInput.value = textInput.value = '';
         localStorage.clear();
+        bkSettings = Object.assign({}, BK_DEFAULTS);
+        writeBkControls();
         CHARS_PER_LINE = 20;
         charsPerLineSelect.value = '20';
         charsDisplay.textContent = '20';
@@ -695,19 +916,27 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
         applyGridColor();
         lineGapSelect.value = '4';
         applyLineGap();
+        fontSelect.value = 'mincho';
+        applyFont();
         updateCharCount();
         renderPages();
     }
 
     function updateCharCount() {
-        const text = textInput.value.replace(/\n/g, '');
+        // 太字の目印（｟ ｠）は、文字数に数えない
+        const text = textInput.value.replace(/\n/g, '').split(BOLD_OPEN).join('').split(BOLD_CLOSE).join('');
         const totalChars = text.length;
         const { allLines } = parseTextToLines();
         const totalLines = allLines.length;
         let linesInPage = totalLines % LINES_PER_PAGE;
         if (linesInPage === 0 && totalLines > 0) linesInPage = LINES_PER_PAGE;
         const remaining = LINES_PER_PAGE - linesInPage;
-        const posInLine = totalChars % CHARS_PER_LINE || CHARS_PER_LINE;
+        // 📌 修正箇所（行数表示と文字数表示のずれ）：
+        //   以前は「全体の文字数 ÷ 1行の文字数」の余りで行内の位置を出していたため、
+        //   改行（段落）や空行があると、実際の最終行の文字数とずれていた。
+        //   実際に配置された最終行の文字数を使うようにした。
+        const lastLine = allLines[totalLines - 1] || [];
+        const posInLine = lastLine.length;
         charCount.textContent = `文字数: ${totalChars} (${linesInPage}行目 ${posInLine}/${CHARS_PER_LINE}文字)`;
         remainingLinesDisplay.textContent = `残り: ${remaining}行`;
     }
@@ -719,21 +948,32 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
         const allHangingIndex = [];
         const allLineStarts = [];
         let globalPos = 0;
+        let boldOn = false; // 太字の状態は、改行をまたいで引き継ぐ
         inputLines.forEach(line => {
+            // 🅱 太字の目印を取り除き、1文字ずつのデータ（太字かどうか付き）にする
+            //    absIndex は、元の本文（目印を含む）での位置のまま
+            const tokens = [];
+            for (let k = 0; k < line.length; k++) {
+                const c = line[k];
+                if (c === BOLD_OPEN) { boldOn = true; continue; }
+                if (c === BOLD_CLOSE) { boldOn = false; continue; }
+                tokens.push({ char: c, absIndex: globalPos + k, bold: boldOn });
+            }
+
             let pos = 0;
             let currentLine = [];
             let i = 0;
             let segmentStart = globalPos;
-            while (i < line.length) {
-                currentLine.push({ char: line[i], absIndex: globalPos + i });
+            while (i < tokens.length) {
+                currentLine.push(tokens[i]);
                 pos++;
                 i++;
                 if (pos === CHARS_PER_LINE) {
                     let hanging = '';
                     let hangingIndex = null;
-                    if (i < line.length && KINSOKU_HANGING.includes(line[i])) {
-                        hanging = line[i];
-                        hangingIndex = globalPos + i;
+                    if (i < tokens.length && KINSOKU_HANGING.includes(tokens[i].char)) {
+                        hanging = tokens[i].char;
+                        hangingIndex = tokens[i].absIndex;
                         i++;
                     }
                     allLines.push(currentLine);
@@ -742,10 +982,10 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
                     allLineStarts.push(segmentStart);
                     currentLine = [];
                     pos = 0;
-                    segmentStart = globalPos + i;
+                    segmentStart = i < tokens.length ? tokens[i].absIndex : globalPos + line.length;
                 }
             }
-            if (currentLine.length > 0 || line.length === 0) {
+            if (currentLine.length > 0 || tokens.length === 0) {
                 allLines.push(currentLine);
                 allHanging.push('');
                 allHangingIndex.push(null);
@@ -801,25 +1041,34 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
         return { top, height };
     }
 
+    // 📌 修正箇所（1クリックで飛ばない問題）：
+    //   入力欄にフォーカスが無いときに focus() を呼ぶと、ブラウザが「以前のカーソル位置」
+    //   （多くは文末）まで入力欄を自動スクロールして、先に設定したスクロール位置を上書きしていた。
+    //   そのため、①スクロールさせずにフォーカス → ②選択範囲を設定 → ③最後にスクロール位置を設定、
+    //   の順にして、1クリック目から目的の位置に飛ぶようにした。
+    function scrollTextareaToPosition(position) {
+        const caret = getTextareaCaretPosition(textInput, position);
+        const targetScrollTop = Math.max(0, caret.top - (textInput.clientHeight / 2) + (caret.height / 2));
+        textInput.scrollTop = targetScrollTop;
+        // ブラウザによっては、フォーカス直後に位置が戻されることがあるため、念のため次の描画でも設定する
+        requestAnimationFrame(() => { textInput.scrollTop = targetScrollTop; });
+    }
+
     function scrollToTextPosition(position) {
         if (position === null || position === undefined) return;
         const clamped = Math.max(0, Math.min(position, textInput.value.length));
-        const caret = getTextareaCaretPosition(textInput, clamped);
-        const targetScrollTop = caret.top - (textInput.clientHeight / 2) + (caret.height / 2);
-        textInput.scrollTop = Math.max(0, targetScrollTop);
-        textInput.focus();
+        textInput.focus({ preventScroll: true });
         textInput.setSelectionRange(clamped, Math.min(clamped + 1, textInput.value.length));
+        scrollTextareaToPosition(clamped);
     }
 
     // 指定した範囲(start〜end)までスクロールして選択状態にする（検索・置換用）
     function selectTextRange(start, end) {
         const clampedStart = Math.max(0, Math.min(start, textInput.value.length));
         const clampedEnd = Math.max(clampedStart, Math.min(end, textInput.value.length));
-        const caret = getTextareaCaretPosition(textInput, clampedStart);
-        const targetScrollTop = caret.top - (textInput.clientHeight / 2) + (caret.height / 2);
-        textInput.scrollTop = Math.max(0, targetScrollTop);
-        textInput.focus();
+        textInput.focus({ preventScroll: true });
         textInput.setSelectionRange(clampedStart, clampedEnd);
+        scrollTextareaToPosition(clampedStart);
     }
 
     let lastSearchMatchStart = null;
@@ -967,7 +1216,7 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
                     if (lineIndex < lines.length && row < lines[lineIndex].length) {
                         const charData = lines[lineIndex][row];
                         const charSpan = document.createElement('span');
-                        charSpan.className = 'char';
+                        charSpan.className = 'char' + (charData.bold ? ' bold' : '');
                         charSpan.textContent = charData.char;
                         cell.appendChild(charSpan);
                         // 📌 クリックしたら入力欄のこの文字の位置までスクロール＆カーソル移動
@@ -1215,6 +1464,542 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
         
         alert('数字を漢数字に変換しました');
     }
+
+    // 🅱 ===== 太字の切り替え =====
+    // 本文を「目印を除いた文字列」と「1文字ごとの太字フラグ」に分解する
+    function splitBold(raw) {
+        const plain = [];
+        const bold = [];
+        let on = false;
+        for (let i = 0; i < raw.length; i++) {
+            const c = raw[i];
+            if (c === BOLD_OPEN) { on = true; continue; }
+            if (c === BOLD_CLOSE) { on = false; continue; }
+            plain.push(c);
+            bold.push(on);
+        }
+        return { plain, bold };
+    }
+
+    // 「文字」と「太字フラグ」から、目印つきの本文を作り直す（目印は最小限）
+    function joinBold(plain, bold) {
+        let out = '';
+        let on = false;
+        for (let i = 0; i < plain.length; i++) {
+            if (bold[i] !== on) {
+                out += bold[i] ? BOLD_OPEN : BOLD_CLOSE;
+                on = bold[i];
+            }
+            out += plain[i];
+        }
+        if (on) out += BOLD_CLOSE;
+        return out;
+    }
+
+    // 目印を含む本文で、位置 pos より前にある「普通の文字」の数
+    function plainCountBefore(raw, pos) {
+        let n = 0;
+        for (let i = 0; i < pos && i < raw.length; i++) {
+            if (raw[i] !== BOLD_OPEN && raw[i] !== BOLD_CLOSE) n++;
+        }
+        return n;
+    }
+
+    // 目印を含む本文で、plainIdx 番目（0始まり）の普通の文字がある位置
+    function rawIndexOfPlain(raw, plainIdx) {
+        let n = 0;
+        for (let i = 0; i < raw.length; i++) {
+            if (raw[i] === BOLD_OPEN || raw[i] === BOLD_CLOSE) continue;
+            if (n === plainIdx) return i;
+            n++;
+        }
+        return raw.length;
+    }
+
+    function toggleBold() {
+        const raw = textInput.value;
+        const selStart = textInput.selectionStart;
+        const selEnd = textInput.selectionEnd;
+        if (selStart === selEnd) {
+            alert('太字にしたい範囲を、本文入力欄で選択してから押してください。');
+            return;
+        }
+        const scrollTop = textInput.scrollTop;
+        const { plain, bold } = splitBold(raw);
+        const sp = plainCountBefore(raw, selStart);
+        const ep = plainCountBefore(raw, selEnd);
+        if (sp >= ep) {
+            alert('太字にできる文字が選択されていません。');
+            return;
+        }
+        // 選択範囲の文字がすべて太字なら解除、そうでなければ太字にする（改行は判定に含めない）
+        let allBold = true;
+        for (let i = sp; i < ep; i++) {
+            if (plain[i] !== '\n' && !bold[i]) { allBold = false; break; }
+        }
+        const makeBold = !allBold;
+        for (let i = sp; i < ep; i++) bold[i] = makeBold;
+
+        const newRaw = joinBold(plain, bold);
+        textInput.value = newRaw;
+        // 選択範囲を元の文字に合わせ直す
+        const newStart = rawIndexOfPlain(newRaw, sp);
+        const newEnd = rawIndexOfPlain(newRaw, ep - 1) + 1;
+        textInput.focus();
+        textInput.setSelectionRange(newStart, newEnd);
+        textInput.scrollTop = scrollTop;
+
+        saveData();
+        updateCharCount();
+        renderPages();
+        checkBackupReminder();
+    }
+
+    // 📖 ===== 冊子レイアウト（A4縦書き・マス目なし）=====
+    const BK_KEY = 'editor_booklet_settings';
+    const BK_DEFAULTS = {
+        fontSize: 13, lineHeight: 1.8,
+        marginTop: 25, marginBottom: 25, marginOuter: 18, marginGutter: 25,
+        cover: true, toc: true, tocLevel: 'chapter', chapterBreak: true,
+        colophon: true, pad4: false, runningTitle: false,
+        publishDate: '', publisher: '', scale: 0.7, justify: false
+    };
+    let bkSettings = Object.assign({}, BK_DEFAULTS);
+    try { Object.assign(bkSettings, JSON.parse(localStorage.getItem(BK_KEY) || '{}')); } catch (e) { /* 既定値のまま */ }
+
+    const bkScreen = document.getElementById('booklet-screen');
+    const bkPreview = document.getElementById('bk-preview');
+    const bkMeasure = document.getElementById('bk-measure');
+    const bkInfo = document.getElementById('bk-info');
+
+    // [設定名, 入力欄のid, 種類]
+    const BK_CONTROLS = [
+        ['fontSize', 'bk-font-size', 'num'], ['lineHeight', 'bk-line-height', 'num'],
+        ['marginTop', 'bk-margin-top', 'num'], ['marginBottom', 'bk-margin-bottom', 'num'],
+        ['marginOuter', 'bk-margin-outer', 'num'], ['marginGutter', 'bk-margin-gutter', 'num'],
+        ['cover', 'bk-cover', 'chk'], ['toc', 'bk-toc', 'chk'], ['tocLevel', 'bk-toc-level', 'val'],
+        ['chapterBreak', 'bk-chapter-break', 'chk'], ['colophon', 'bk-colophon', 'chk'],
+        ['pad4', 'bk-pad4', 'chk'], ['runningTitle', 'bk-running', 'chk'],
+        ['publishDate', 'bk-publish-date', 'val'], ['publisher', 'bk-publisher', 'val'],
+        ['scale', 'bk-scale', 'num'], ['justify', 'bk-justify', 'chk']
+    ];
+
+    function bkClamp(v, lo, hi, def) {
+        v = parseFloat(v);
+        if (isNaN(v)) return def;
+        return Math.min(hi, Math.max(lo, v));
+    }
+
+    function readBkControls() {
+        BK_CONTROLS.forEach(([key, id, type]) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            if (type === 'chk') bkSettings[key] = el.checked;
+            else if (type === 'num') bkSettings[key] = parseFloat(el.value);
+            else bkSettings[key] = el.value;
+        });
+        const d = BK_DEFAULTS, s = bkSettings;
+        s.fontSize = bkClamp(s.fontSize, 8, 20, d.fontSize);
+        s.lineHeight = bkClamp(s.lineHeight, 1.2, 3, d.lineHeight);
+        s.marginTop = bkClamp(s.marginTop, 5, 80, d.marginTop);
+        s.marginBottom = bkClamp(s.marginBottom, 5, 80, d.marginBottom);
+        s.marginOuter = bkClamp(s.marginOuter, 5, 60, d.marginOuter);
+        s.marginGutter = bkClamp(s.marginGutter, 5, 80, d.marginGutter);
+        s.scale = bkClamp(s.scale, 0.3, 1.2, d.scale);
+        localStorage.setItem(BK_KEY, JSON.stringify(s));
+    }
+
+    function writeBkControls() {
+        BK_CONTROLS.forEach(([key, id, type]) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            if (type === 'chk') el.checked = !!bkSettings[key];
+            else el.value = bkSettings[key];
+        });
+    }
+
+    const bkEsc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const BK_KANJI = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF々〆〇ヶ]/;
+
+    function bkToday() {
+        const d = new Date();
+        return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+    }
+
+    // 1行ぶんの本文を、1文字ずつのデータ（太字・ルビ付き）にする
+    function bkTokenize(line, state) {
+        const tokens = [];
+        const chars = Array.from(line);
+        for (let i = 0; i < chars.length; i++) {
+            const c = chars[i];
+            if (c === BOLD_OPEN) { state.bold = true; continue; }
+            if (c === BOLD_CLOSE) { state.bold = false; continue; }
+            if (c === '｜') { tokens.push({ ch: '', bar: true, bold: state.bold }); continue; }
+            if (c === '《') {
+                const end = chars.indexOf('》', i + 1);
+                if (end > i) {
+                    const reading = chars.slice(i + 1, end).join('').split(BOLD_OPEN).join('').split(BOLD_CLOSE).join('');
+                    // ルビの親文字：｜で始点を示したときはそこから、なければ直前に続く漢字
+                    let barIdx = -1;
+                    for (let k = tokens.length - 1; k >= 0; k--) {
+                        if (tokens[k].bar) { barIdx = k; break; }
+                        if (tokens[k].ruby) break;
+                    }
+                    let baseStart;
+                    if (barIdx >= 0) {
+                        baseStart = barIdx + 1;
+                    } else {
+                        let k = tokens.length;
+                        while (k > 0 && !tokens[k - 1].ruby && !tokens[k - 1].bar && BK_KANJI.test(tokens[k - 1].ch)) k--;
+                        baseStart = k;
+                    }
+                    if (baseStart < tokens.length && reading !== '') {
+                        const baseTokens = tokens.splice(baseStart);
+                        if (barIdx >= 0) tokens.splice(barIdx, 1);
+                        tokens.push({ ch: baseTokens.map(t => t.ch).join(''), ruby: reading, bold: baseTokens[0].bold });
+                        i = end;
+                        continue;
+                    }
+                }
+            }
+            tokens.push({ ch: c, bold: state.bold });
+        }
+        return tokens.filter(t => !t.bar);
+    }
+
+    function bkTokensToHtml(tokens, from, to) {
+        let html = '';
+        let open = false;
+        for (let i = from; i < to; i++) {
+            const t = tokens[i];
+            if (t.bold && !open) { html += '<b>'; open = true; }
+            if (!t.bold && open) { html += '</b>'; open = false; }
+            html += t.ruby ? `<ruby>${bkEsc(t.ch)}<rt>${bkEsc(t.ruby)}</rt></ruby>` : bkEsc(t.ch);
+        }
+        if (open) html += '</b>';
+        return html;
+    }
+
+    function bkIsChapterLine(t) {
+        if (t.length > 40 || t.includes('。')) return false;
+        if (/^第[〇一二三四五六七八九十百千0-9０-９]+[話章巻部回編]/.test(t)) return true;
+        return /^(あらすじ|前書き|まえがき|後書き|あとがき|はじめに|おわりに|プロローグ|エピローグ|序章|終章)$/.test(t);
+    }
+
+    // 本文を、段落・見出し・空行のかたまり（ブロック）に分ける
+    function bkParseBlocks(raw) {
+        const state = { bold: false };
+        const blocks = [];
+        raw.split('\n').forEach(line => {
+            const plain = line.split(BOLD_OPEN).join('').split(BOLD_CLOSE).join('');
+            const trimmed = plain.trim();
+            if (trimmed === '') {
+                bkTokenize(line, state); // 太字の状態だけ引き継ぐ
+                blocks.push({ type: 'blank' });
+                return;
+            }
+            let type = 'para';
+            let work = line;
+            if (trimmed.startsWith('■')) { type = 'chapter'; work = line.replace(/■[ 　]*/, ''); }
+            else if (trimmed.startsWith('●')) { type = 'section'; work = line.replace(/●[ 　]*/, ''); }
+            else if (bkIsChapterLine(trimmed)) { type = 'chapter'; }
+            const tokens = bkTokenize(work, state);
+            if (type === 'para') {
+                blocks.push({ type, tokens });
+            } else {
+                blocks.push({ type, level: type === 'chapter' ? 1 : 2, tokens, text: tokens.map(t => t.ch).join('').trim() });
+            }
+        });
+        return blocks;
+    }
+
+    function bkParaHtml(tokens, from, to) {
+        return `<p class="bk-p">${bkTokensToHtml(tokens, from, to)}</p>`;
+    }
+    function bkHeadingHtml(b) {
+        return `<p class="${b.type === 'chapter' ? 'bk-chapter' : 'bk-section'}">${bkTokensToHtml(b.tokens, 0, b.tokens.length)}</p>`;
+    }
+
+    // 📌 ページの切れ目の禁則処理：
+    //   行の途中の禁則は、ブラウザが自動で行う。しかしページの切れ目は、このプログラムが決めるため、
+    //   次のページの先頭に「。、」や閉じ括弧、小さい「っ」、「ー」「…」などが来ないよう、ここで調整する。
+    const BK_NG_START = new Set(Array.from('。、，．）」』】〕〉》〙〗｝］）！？‼⁇⁈⁉・：；ー…‥ゝゞヽヾぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ々〻'));
+    const BK_NG_END = new Set(Array.from('（「『【〔〈《〘〖｛［'));
+    const bkNgStart = t => !!t && !t.ruby && BK_NG_START.has(t.ch);
+    const bkNgEnd = t => !!t && !t.ruby && BK_NG_END.has(t.ch);
+    // 段落を tokens[from..] から、ページの終わりで区切るとき、区切る位置を決める。
+    // lo は「ここまでなら入る」という限界の位置。禁則を守れる位置に直して返す。
+    function bkAdjustCut(tokens, from, lo, fitsWith) {
+        let cut = lo;
+        const total = tokens.length;
+        // ① ぶら下げ・追い込み：次のページの先頭に来てしまう禁則文字を、このページに入れられるなら入れる（最大3文字）
+        let added = 0;
+        while (cut < total && added < 3 && bkNgStart(tokens[cut])) {
+            if (fitsWith(bkParaHtml(tokens, from, cut + 1))) { cut++; added++; } else break;
+        }
+        // ② 追い出し：まだ違反なら、直前の文字を次のページへ送る（開き括弧が行末に残るのも避ける）
+        while (cut - 1 > from && (bkNgStart(tokens[cut]) || bkNgEnd(tokens[cut - 1]))) cut--;
+        // どうしても守れないときは、元の位置に戻す
+        if (cut <= from || bkNgStart(tokens[cut]) || bkNgEnd(tokens[cut - 1])) {
+            if (!(cut > from)) cut = lo;
+        }
+        return cut;
+    }
+
+    // 見出し・段落を、1ページに入る分ずつに区切る（実際に配置して、はみ出すかどうかを測る）
+    function bkPaginate(blocks) {
+        const s = bkSettings;
+        const pages = [];
+        let cur = { parts: [], headings: [] };
+        const hasContent = () => cur.parts.length > 0;
+        const newPage = () => { pages.push(cur); cur = { parts: [], headings: [] }; };
+        const fitsWith = extra => {
+            bkMeasure.innerHTML = cur.parts.join('') + extra;
+            return bkMeasure.scrollWidth <= bkMeasure.clientWidth + 1;
+        };
+
+        for (let bi = 0; bi < blocks.length; bi++) {
+            const b = blocks[bi];
+
+            if (b.type === 'blank') {
+                if (!hasContent()) continue;           // ページの先頭の空行は入れない
+                const h = '<p class="bk-p">　</p>';
+                if (fitsWith(h)) cur.parts.push(h); else newPage();
+                continue;
+            }
+
+            if (b.type === 'chapter' || b.type === 'section') {
+                if (b.type === 'chapter' && s.chapterBreak && hasContent()) newPage();
+                // 見出しだけがページの最後に取り残されないよう、次の段落の最初の部分も一緒に入るか確かめる
+                let next = null;
+                for (let j = bi + 1; j < blocks.length; j++) {
+                    if (blocks[j].type === 'para') { next = blocks[j]; break; }
+                    if (blocks[j].type !== 'blank') break;
+                }
+                const hh = bkHeadingHtml(b);
+                const preview = next ? bkParaHtml(next.tokens, 0, Math.min(next.tokens.length, 60)) : '';
+                if (hasContent() && !fitsWith(hh + preview)) newPage();
+                cur.parts.push(hh);
+                cur.headings.push({ level: b.level, text: b.text });
+                continue;
+            }
+
+            // 通常の段落（ページの終わりで、必要なら途中で区切る）
+            let from = 0;
+            const total = b.tokens.length;
+            while (from < total) {
+                const whole = bkParaHtml(b.tokens, from, total);
+                if (fitsWith(whole)) { cur.parts.push(whole); from = total; break; }
+                let lo = from, hi = total - 1;
+                while (lo < hi) {
+                    const mid = Math.ceil((lo + hi) / 2);
+                    if (fitsWith(bkParaHtml(b.tokens, from, mid))) lo = mid; else hi = mid - 1;
+                }
+                if (lo === from) {
+                    if (!hasContent()) {                  // 1文字も入らない異常時は、無限ループを避けて1文字入れる
+                        cur.parts.push(bkParaHtml(b.tokens, from, from + 1));
+                        from += 1;
+                    }
+                    newPage();
+                    continue;
+                }
+                const cut = bkAdjustCut(b.tokens, from, lo, fitsWith);
+                cur.parts.push(bkParaHtml(b.tokens, from, cut));
+                from = cut;
+                newPage();
+            }
+        }
+        if (hasContent()) newPage();
+        bkMeasure.innerHTML = '';
+        return pages;
+    }
+
+    async function bkWaitFonts() {
+        try {
+            const fam = getComputedStyle(document.documentElement).getPropertyValue('--manuscript-font');
+            const first = fam.split(',')[0].trim().replace(/^["']|["']$/g, '');
+            if (document.fonts && document.fonts.load) await document.fonts.load(`${bkSettings.fontSize}pt "${first}"`, '縦書き文字');
+            if (document.fonts && document.fonts.ready) await document.fonts.ready;
+        } catch (e) { /* フォントの待機に失敗しても、そのまま進める */ }
+    }
+
+    let bkBuildSeq = 0;
+    async function buildBooklet() {
+        const seq = ++bkBuildSeq;
+        readBkControls();
+        const s = bkSettings;
+        bkScreen.style.setProperty('--bk-fs', s.fontSize + 'pt');
+        bkScreen.style.setProperty('--bk-lh', String(s.lineHeight));
+        bkScreen.style.setProperty('--bk-scale', String(s.scale));
+        bkScreen.classList.toggle('bk-justify', !!s.justify);
+        bkInfo.textContent = '組版中…';
+        await bkWaitFonts();
+        if (seq !== bkBuildSeq) return;
+
+        const boxW = 210 - s.marginOuter - s.marginGutter;
+        const boxH = 297 - s.marginTop - s.marginBottom;
+        bkMeasure.style.width = boxW + 'mm';
+        bkMeasure.style.height = boxH + 'mm';
+
+        const bodyPages = bkPaginate(bkParseBlocks(textInput.value));
+
+        // 目次の項目（本文のページ番号は、本文の1ページ目を「1」として数える）
+        const entries = [];
+        bodyPages.forEach((pg, i) => pg.headings.forEach(h => {
+            if (h.level === 1 || s.tocLevel === 'section') entries.push({ level: h.level, text: h.text, page: i + 1 });
+        }));
+        const pitchMm = s.fontSize * s.lineHeight * 0.352778;
+        const linesPerPage = Math.max(4, Math.floor(boxW / pitchMm));
+        const tocChunks = [];
+        if (s.toc && entries.length > 0) {
+            let idx = 0, first = true;
+            while (idx < entries.length) {
+                const cap = first ? Math.max(1, linesPerPage - 3) : linesPerPage;
+                tocChunks.push({ entries: entries.slice(idx, idx + cap), first });
+                idx += cap;
+                first = false;
+            }
+        }
+
+        // ページの並び：表紙 → 目次 → 本文 →（白紙）→ 奥付
+        const list = [];
+        if (s.cover) list.push({ kind: 'cover' });
+        tocChunks.forEach(c => list.push({ kind: 'toc', chunk: c }));
+        bodyPages.forEach((pg, i) => list.push({ kind: 'body', html: pg.parts.join(''), num: i + 1 }));
+        if (s.pad4) {
+            const total = list.length + (s.colophon ? 1 : 0);
+            for (let k = (4 - (total % 4)) % 4; k > 0; k--) list.push({ kind: 'blank' });
+        }
+        if (s.colophon) list.push({ kind: 'colophon' });
+
+        const title = titleInput.value || '';
+        const subtitle = subtitleInput.value || '';
+        const author = authorInput.value || '';
+        const overflowPages = [];
+
+        bkPreview.innerHTML = '';
+        list.forEach((item, idx) => {
+            const phys = idx + 1;                  // 通しのページ番号（1ページ目＝奇数）
+            const wrap = document.createElement('div');
+            wrap.className = 'bk-page-wrap';
+            const page = document.createElement('div');
+            page.className = 'bk-page';
+            wrap.appendChild(page);
+
+            const addBox = html => {
+                const box = document.createElement('div');
+                box.className = 'bk-text';
+                // 右綴じの縦書き：奇数ページは見開きの左側（綴じ側は右）、偶数ページは右側（綴じ側は左）
+                box.style.left = ((phys % 2 === 1) ? s.marginOuter : s.marginGutter) + 'mm';
+                box.style.top = s.marginTop + 'mm';
+                box.style.width = boxW + 'mm';
+                box.style.height = boxH + 'mm';
+                box.innerHTML = html;
+                page.appendChild(box);
+                return box;
+            };
+            const addAbove = (cls, text, topMm) => {
+                const el = document.createElement('div');
+                el.className = cls;
+                el.style.left = ((phys % 2 === 1) ? s.marginOuter : s.marginGutter) + 'mm';
+                el.style.width = boxW + 'mm';
+                if (topMm !== null) el.style.top = topMm + 'mm'; else el.style.bottom = Math.max(4, s.marginBottom / 2 - 2) + 'mm';
+                el.textContent = text;
+                page.appendChild(el);
+            };
+
+            if (item.kind === 'cover') {
+                page.innerHTML = `<div class="bk-cover"><div class="frame"></div><div class="frame2"></div>`
+                    + `<div class="ct">${bkEsc(title)}</div>`
+                    + (subtitle ? `<div class="cs">${bkEsc(subtitle)}</div>` : '')
+                    + (author ? `<div class="ca">${bkEsc(author)}</div>` : '')
+                    + `</div>`;
+            } else if (item.kind === 'toc') {
+                let h = '';
+                if (item.chunk.first) h += '<p class="bk-toc-title">目　次</p>';
+                item.chunk.entries.forEach(e => {
+                    h += `<div class="bk-toc-line lv${e.level}"><span class="t">${bkEsc(e.text)}</span><span class="lead"></span><span class="pg">${e.page}</span></div>`;
+                });
+                addBox(h);
+            } else if (item.kind === 'body') {
+                const box = addBox(item.html);
+                if (box.scrollWidth > box.clientWidth + 1) overflowPages.push(item.num);
+                addAbove('bk-pageno', String(item.num), null);
+                if (s.runningTitle && title) addAbove('bk-running', title, Math.max(4, s.marginTop / 2 - 2));
+            } else if (item.kind === 'colophon') {
+                let h = `<div>『${bkEsc(title)}』</div>`;
+                if (author) h += `<div>著者　${bkEsc(author)}</div>`;
+                h += `<div>発行日　${bkEsc(s.publishDate || bkToday())}</div>`;
+                if (s.publisher) h += `<div>発行者　${bkEsc(s.publisher)}</div>`;
+                page.innerHTML = `<div class="bk-colophon">${h}</div>`;
+            }
+            bkPreview.appendChild(wrap);
+        });
+
+        const counts = [];
+        if (s.cover) counts.push('表紙1');
+        if (tocChunks.length) counts.push(`目次${tocChunks.length}`);
+        counts.push(`本文${bodyPages.length}`);
+        const blanks = list.filter(x => x.kind === 'blank').length;
+        if (blanks) counts.push(`白紙${blanks}`);
+        if (s.colophon) counts.push('奥付1');
+        let info = `全${list.length}ページ（${counts.join('・')}）`;
+        const charsPerLine = Math.floor(boxH / (s.fontSize * 0.352778));
+        info += `\n1行 約${charsPerLine}字 × 1ページ ${linesPerPage}行`;
+        if (list.length % 4 !== 0) info += `\n※総ページ数が4の倍数ではありません（中綴じ冊子にするときは、「4の倍数にそろえる」にチェック）`;
+        if (overflowPages.length) info += `\n⚠ 本文 ${overflowPages.join('、')} ページで、文字がはみ出しています。余白や文字サイズを調整してください`;
+        bkInfo.style.whiteSpace = 'pre-line';
+        bkInfo.textContent = info;
+    }
+
+    function openBooklet() {
+        writeBkControls();
+        bkScreen.classList.add('open');
+        document.body.classList.add('booklet-open');
+        buildBooklet();
+    }
+    function closeBooklet() {
+        bkScreen.classList.remove('open');
+        document.body.classList.remove('booklet-open');
+    }
+
+    // 選択した行の行頭に、章（■）・節（●）の見出し記号を付け外しする
+    function toggleHeadingPrefix(mark) {
+        const raw = textInput.value;
+        const s = textInput.selectionStart;
+        const e = textInput.selectionEnd;
+        const lineStart = raw.lastIndexOf('\n', s - 1) + 1;
+        let lineEnd = raw.indexOf('\n', e > s ? e - 1 : e);
+        if (lineEnd === -1) lineEnd = raw.length;
+        const lines = raw.slice(lineStart, lineEnd).split('\n');
+        const allHave = lines.every(l => l.startsWith(mark));
+        const newLines = lines.map(l => {
+            if (allHave) return l.slice(mark.length);
+            if (l.startsWith('■') || l.startsWith('●')) return mark + l.slice(1);
+            return mark + l;
+        });
+        const newBlock = newLines.join('\n');
+        textInput.value = raw.slice(0, lineStart) + newBlock + raw.slice(lineEnd);
+        textInput.focus();
+        textInput.setSelectionRange(lineStart, lineStart + newBlock.length);
+        saveData();
+        updateCharCount();
+        renderPages();
+    }
+
+    document.getElementById('booklet-btn')?.addEventListener('click', openBooklet);
+    document.getElementById('h1-btn')?.addEventListener('click', () => toggleHeadingPrefix('■'));
+    document.getElementById('h2-btn')?.addEventListener('click', () => toggleHeadingPrefix('●'));
+    document.getElementById('bk-close-btn')?.addEventListener('click', closeBooklet);
+    document.getElementById('bk-update-btn')?.addEventListener('click', buildBooklet);
+    document.getElementById('bk-print-btn')?.addEventListener('click', () => window.print());
+    let bkTimer = null;
+    const bkSchedule = () => { clearTimeout(bkTimer); bkTimer = setTimeout(buildBooklet, 400); };
+    document.getElementById('bk-controls')?.addEventListener('input', bkSchedule);
+    document.getElementById('bk-controls')?.addEventListener('change', bkSchedule);
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && bkScreen.classList.contains('open')) closeBooklet();
+    });
 
     function applyGridColor() {
         document.querySelectorAll('.page').forEach(page => {
