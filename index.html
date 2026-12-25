@@ -323,7 +323,7 @@
         </ul>
 
         <h2>📖 冊子（A4縦書き・マス目なし）の作り方</h2>
-        <p>本文を、マス目のないA4縦書きの冊子に組み直して、印刷やPDF保存ができます。表紙・目次・本文・奥付が付き、目次には、本文のページ番号が自動で入ります。</p>
+        <p>本文を、マス目のないA4縦書きの冊子に組み直して、印刷やPDF保存ができます。表紙・目次・本文・奥付が付き、目次には、本文のページ番号が自動で入ります（ページ番号は、初期設定では表紙から通しで数えるので、印刷ダイアログで指定するページと一致します）。</p>
         <ol>
             <li><strong>見出しをつける</strong><br>
                 次の行は、自動で「章（話）の見出し」になり、目次に載ります。<br>
@@ -348,6 +348,7 @@
             <strong>📌 注意：</strong><br>
             ・冊子の組版は、ブラウザの縦書きの機能で行います。句読点や閉じ括弧が行頭にこないようにする「禁則処理」は、行の途中はブラウザが、ページの切れ目はこのプログラムが行います（ページの先頭に「。」「、」「」」などが来ないように、前のページの末尾に入れるか、直前の文字を次のページへ送ります）。<br>
             ・ルビ（《　》）は、直前に続く漢字、または「｜」から《　》までの範囲に付きます。<br>
+            ・半角の英数字や「?」「!」は、縦書きでは横向きに倒れるため、冊子では自動で全角（ＡＢＣ・１２３・？！）に直して、まっすぐ立たせて表示します（本文は書き換えません）。<br>
             ・手書き風のフォントは、縦書き用の字形（括弧や句読点など）が整っていないことがあります。冊子にしたときの見え方を、プレビューで確かめてください。<br>
             ・ブラウザの種類や、フォントの有無によって、改ページの位置が、わずかにずれることがあります。印刷する前に、必ずプレビューで確認してください。<br>
             ・段落の始めの1文字下げは、本文に全角スペースを入れたとおりに反映されます。
@@ -561,6 +562,7 @@
             <label class="bk-check"><input type="checkbox" id="bk-colophon">奥付を付ける</label>
             <div class="bk-row"><label for="bk-publish-date">発行日</label><input type="text" id="bk-publish-date" placeholder="空欄なら、今日の日付"></div>
             <div class="bk-row"><label for="bk-publisher">発行者</label><input type="text" id="bk-publisher" placeholder="空欄なら、表示しません"></div>
+            <div class="bk-row"><label for="bk-pageno-mode">ページ番号</label><select id="bk-pageno-mode"><option value="through">表紙から通し（印刷の頁数と同じ）</option><option value="body">本文の1ページ目を1にする</option></select></div>
             <label class="bk-check"><input type="checkbox" id="bk-pad4">総ページ数を4の倍数にそろえる（白紙を足す）</label>
         </fieldset>
         <fieldset>
@@ -792,6 +794,8 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
     jumpInput.addEventListener('keypress', e => { if (e.key === 'Enter') jumpToPage(); });
 
     window.addEventListener('beforeprint', () => {
+        // 冊子の印刷／PDF保存のときは、原稿用紙のページを作り直さない（長い作品では、重くて印刷画面が固まる原因になるため）
+        if (document.body.classList.contains('booklet-open')) return;
         virtualContent.innerHTML = '';
         allPagesData.forEach((data, i) => {
             const el = createPageElement(i, data);
@@ -800,7 +804,10 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
         });
     });
 
-    window.addEventListener('afterprint', renderPages);
+    window.addEventListener('afterprint', () => {
+        if (document.body.classList.contains('booklet-open')) return;
+        renderPages();
+    });
 
     function saveData() {
         localStorage.setItem(STORAGE_KEYS.title, titleInput.value);
@@ -1561,7 +1568,7 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
         fontSize: 13, lineHeight: 1.8,
         marginTop: 25, marginBottom: 25, marginOuter: 18, marginGutter: 25,
         cover: true, toc: true, tocLevel: 'chapter', chapterBreak: true,
-        colophon: true, pad4: false, runningTitle: false,
+        colophon: true, pad4: false, runningTitle: false, pageNumMode: 'through',
         publishDate: '', publisher: '', scale: 0.7, justify: false
     };
     let bkSettings = Object.assign({}, BK_DEFAULTS);
@@ -1580,7 +1587,7 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
         ['cover', 'bk-cover', 'chk'], ['toc', 'bk-toc', 'chk'], ['tocLevel', 'bk-toc-level', 'val'],
         ['chapterBreak', 'bk-chapter-break', 'chk'], ['colophon', 'bk-colophon', 'chk'],
         ['pad4', 'bk-pad4', 'chk'], ['runningTitle', 'bk-running', 'chk'],
-        ['publishDate', 'bk-publish-date', 'val'], ['publisher', 'bk-publisher', 'val'],
+        ['pageNumMode', 'bk-pageno-mode', 'val'], ['publishDate', 'bk-publish-date', 'val'], ['publisher', 'bk-publisher', 'val'],
         ['scale', 'bk-scale', 'num'], ['justify', 'bk-justify', 'chk']
     ];
 
@@ -1662,7 +1669,8 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
                     }
                 }
             }
-            tokens.push({ ch: c, bold: state.bold });
+            // 縦書きでは、半角の英数字・「?」「!」などは横向きに倒れるため、冊子では全角にして、まっすぐ立たせる（本文は書き換えません）
+            tokens.push({ ch: /^[A-Za-z0-9?!&%]$/.test(c) ? String.fromCharCode(c.charCodeAt(0) + 0xFEE0) : c, bold: state.bold });
         }
         return tokens.filter(t => !t.bar);
     }
@@ -1843,13 +1851,25 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
 
         const bodyPages = bkPaginate(bkParseBlocks(textInput.value));
 
-        // 目次の項目（本文のページ番号は、本文の1ページ目を「1」として数える）
-        const entries = [];
-        bodyPages.forEach((pg, i) => pg.headings.forEach(h => {
-            if (h.level === 1 || s.tocLevel === 'section') entries.push({ level: h.level, text: h.text, page: i + 1 });
-        }));
+        // 目次の項目。ページ番号は、設定により「表紙から通し（印刷の頁数と同じ）」か「本文の1ページ目＝1」で数える
+        // 通しの場合、本文の前にある表紙・目次のページ数が先に必要なので、目次の行数は2回に分けて数える
         const pitchMm = s.fontSize * s.lineHeight * 0.352778;
         const linesPerPage = Math.max(4, Math.floor(boxW / pitchMm));
+        const tocEntryCount = (() => {
+            let n = 0;
+            bodyPages.forEach(pg => pg.headings.forEach(h => { if (h.level === 1 || s.tocLevel === 'section') n++; }));
+            return n;
+        })();
+        let tocPageCount = 0;
+        if (s.toc && tocEntryCount > 0) {
+            let left = tocEntryCount, first = true;
+            while (left > 0) { left -= first ? Math.max(1, linesPerPage - 3) : linesPerPage; first = false; tocPageCount++; }
+        }
+        const pageOffset = (s.pageNumMode === 'body') ? 0 : ((s.cover ? 1 : 0) + tocPageCount);
+        const entries = [];
+        bodyPages.forEach((pg, i) => pg.headings.forEach(h => {
+            if (h.level === 1 || s.tocLevel === 'section') entries.push({ level: h.level, text: h.text, page: i + 1 + pageOffset });
+        }));
         const tocChunks = [];
         if (s.toc && entries.length > 0) {
             let idx = 0, first = true;
@@ -1865,7 +1885,7 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
         const list = [];
         if (s.cover) list.push({ kind: 'cover' });
         tocChunks.forEach(c => list.push({ kind: 'toc', chunk: c }));
-        bodyPages.forEach((pg, i) => list.push({ kind: 'body', html: pg.parts.join(''), num: i + 1 }));
+        bodyPages.forEach((pg, i) => list.push({ kind: 'body', html: pg.parts.join(''), num: i + 1 + pageOffset }));
         if (s.pad4) {
             const total = list.length + (s.colophon ? 1 : 0);
             for (let k = (4 - (total % 4)) % 4; k > 0; k--) list.push({ kind: 'blank' });
@@ -1947,7 +1967,7 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
         const charsPerLine = Math.floor(boxH / (s.fontSize * 0.352778));
         info += `\n1行 約${charsPerLine}字 × 1ページ ${linesPerPage}行`;
         if (list.length % 4 !== 0) info += `\n※総ページ数が4の倍数ではありません（中綴じ冊子にするときは、「4の倍数にそろえる」にチェック）`;
-        if (overflowPages.length) info += `\n⚠ 本文 ${overflowPages.join('、')} ページで、文字がはみ出しています。余白や文字サイズを調整してください`;
+        if (overflowPages.length) info += `\n⚠ ページ番号 ${overflowPages.join('、')} のページで、文字がはみ出しています。余白や文字サイズを調整してください`;
         bkInfo.style.whiteSpace = 'pre-line';
         bkInfo.textContent = info;
     }
