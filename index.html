@@ -188,6 +188,8 @@
         .bk-text rt { font-size: 0.5em; line-height: 1; }
         .bk-chapter { font-size: 1.4em; font-weight: 700; margin-inline-start: 4em !important; margin-block-end: 1.2em !important; text-align: start; }
         .bk-section { font-weight: 700; margin-inline-start: 2em !important; margin-block: 0.6em !important; text-align: start; }
+        /* 話の終わりの印（◇）の行：行末（地）から1字空けて置く */
+        .bk-end { text-align: end !important; padding-inline-end: 1em; }
         .bk-toc-title { font-size: 1.4em; font-weight: 700; margin-inline-start: 6em !important; margin-block-end: 1.2em !important; text-align: start; letter-spacing: 0.2em; }
         .bk-toc-line { display: flex; height: 100%; box-sizing: border-box; text-align: start; }
         .bk-toc-line.lv2 { padding-top: 2em; }
@@ -329,7 +331,8 @@
                 次の行は、自動で「章（話）の見出し」になり、目次に載ります。<br>
                 ・「第一話　題名」のように、「第〇話」「第〇章」などで始まる短い行（句点「。」を含まないもの）<br>
                 ・「あらすじ」「前書き」「後書き」などだけの行<br>
-                それ以外の行を見出しにしたいときは、その行（複数行も可）を選んで、「章見出し」ボタン（行頭に ■ が付きます）、または「節見出し」ボタン（行頭に ● が付きます）を押します。節見出しは、目次の範囲を「章と節」にすると、目次にも載ります。もう一度押すと、外れます。■と●は、冊子では表示されません（原稿用紙のプレビューには、そのまま表示されます）。</li>
+                それ以外の行を見出しにしたいときは、その行（複数行も可）を選んで、「章見出し」ボタン（行頭に ■ が付きます）、または「節見出し」ボタン（行頭に ● が付きます）を押します。節見出しは、目次の範囲を「章と節」にすると、目次にも載ります。もう一度押すと、外れます。■と●は、冊子では表示されません（原稿用紙のプレビューには、そのまま表示されます）。<br>
+                話の終わりの行（「第三話　了」など）は、その行を選んで「節終わり」ボタン（行頭に ◇ が付きます）を押すと、冊子では、行の終わりから1字空けた位置に置かれます（◇は冊子では表示されません）。◇を付けない「第三話　了」は、章の見出しとして扱われます。</li>
             <li><strong>「📖 冊子レイアウト」ボタンを押す</strong><br>
                 左側で、文字サイズ、行間、余白、表紙・目次・奥付の有無などを調整すると、右側のプレビューに反映されます。画面左上のタイトル・サブタイトル・作者名の入力欄の内容が、表紙・奥付に使われます。「本文のフォント」の選択も、冊子に使われます。</li>
             <li><strong>印刷／PDF保存</strong><br>
@@ -465,6 +468,7 @@
             <button id="bold-btn" title="選択した範囲を太字にします（もう一度押すと解除）。Ctrl+B でも使えます" style="background: linear-gradient(135deg, #434343 0%, #000000 100%); font-weight: bold;">太字</button>
             <button id="h1-btn" title="選択した行を、冊子の「章見出し」にします（行頭に ■ が付きます）。もう一度押すと解除" style="background: linear-gradient(135deg, #5f2c82 0%, #49a09d 100%);">章見出し</button>
             <button id="h2-btn" title="選択した行を、冊子の「節見出し」にします（行頭に ● が付きます）。もう一度押すと解除" style="background: linear-gradient(135deg, #5f2c82 0%, #49a09d 100%);">節見出し</button>
+            <button id="end-btn" title="選択した行を、話・節の終わりの行（「第三話　了」など）にします（行頭に ◇ が付きます）。冊子では、行の終わりから1字空けた位置に置かれます。もう一度押すと解除" style="background: linear-gradient(135deg, #5f2c82 0%, #49a09d 100%);">節終わり</button>
             <button id="booklet-btn" title="A4縦書きの冊子レイアウト（表紙・目次・本文・奥付）を作り、印刷／PDF保存します" style="background: linear-gradient(135deg, #f7971e 0%, #ffd200 100%); color: #333; font-weight: bold;">📖 冊子レイアウト</button>
             <button id="search-button" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);">検索・置換</button>
             <button id="convert-kansuji-btn" style="background: linear-gradient(135deg, #FFD700 0%, #FFA500 100%);">数字→漢数字</button>
@@ -1708,11 +1712,18 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
             }
             let type = 'para';
             let work = line;
-            if (trimmed.startsWith('■')) { type = 'chapter'; work = line.replace(/■[ 　]*/, ''); }
+            if (trimmed.startsWith('◇')) { type = 'end'; work = line.replace(/◇[ 　]*/, ''); }
+            else if (trimmed.startsWith('■')) { type = 'chapter'; work = line.replace(/■[ 　]*/, ''); }
             else if (trimmed.startsWith('●')) { type = 'section'; work = line.replace(/●[ 　]*/, ''); }
             else if (bkIsChapterLine(trimmed)) { type = 'chapter'; }
             const tokens = bkTokenize(work, state);
-            if (type === 'para') {
+            if (type !== 'para') {
+                // 見出し・節終わりの行頭・行末の空白（原稿用紙での字下げや、「下を1字空けた」入力）は、冊子では不要なので取り除く（字下げ・空きはCSSで付ける）
+                const isSp = t => !t.ruby && /^[\s\u3000]$/.test(t.ch);
+                while (tokens.length && isSp(tokens[tokens.length - 1])) tokens.pop();
+                while (tokens.length && isSp(tokens[0])) tokens.shift();
+            }
+            if (type === 'para' || type === 'end') {
                 blocks.push({ type, tokens });
             } else {
                 blocks.push({ type, level: type === 'chapter' ? 1 : 2, tokens, text: tokens.map(t => t.ch).join('').trim() });
@@ -1723,6 +1734,9 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
 
     function bkParaHtml(tokens, from, to) {
         return `<p class="bk-p">${bkTokensToHtml(tokens, from, to)}</p>`;
+    }
+    function bkEndHtml(b) {
+        return `<p class="bk-end">${bkTokensToHtml(b.tokens, 0, b.tokens.length)}</p>`;
     }
     function bkHeadingHtml(b) {
         return `<p class="${b.type === 'chapter' ? 'bk-chapter' : 'bk-section'}">${bkTokensToHtml(b.tokens, 0, b.tokens.length)}</p>`;
@@ -1773,6 +1787,13 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
                 if (!hasContent()) continue;           // ページの先頭の空行は入れない
                 const h = '<p class="bk-p">　</p>';
                 if (fitsWith(h)) cur.parts.push(h); else newPage();
+                continue;
+            }
+
+            if (b.type === 'end') {
+                const eh = bkEndHtml(b);
+                if (hasContent() && !fitsWith(eh)) newPage();
+                cur.parts.push(eh);
                 continue;
             }
 
@@ -1983,7 +2004,7 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
         document.body.classList.remove('booklet-open');
     }
 
-    // 選択した行の行頭に、章（■）・節（●）の見出し記号を付け外しする
+    // 選択した行の行頭に、章（■）・節（●）の見出し記号、話の終わり（◇）の印を付け外しする
     function toggleHeadingPrefix(mark) {
         const raw = textInput.value;
         const s = textInput.selectionStart;
@@ -1995,7 +2016,7 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
         const allHave = lines.every(l => l.startsWith(mark));
         const newLines = lines.map(l => {
             if (allHave) return l.slice(mark.length);
-            if (l.startsWith('■') || l.startsWith('●')) return mark + l.slice(1);
+            if (l.startsWith('■') || l.startsWith('●') || l.startsWith('◇')) return mark + l.slice(1);
             return mark + l;
         });
         const newBlock = newLines.join('\n');
@@ -2010,6 +2031,7 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
     document.getElementById('booklet-btn')?.addEventListener('click', openBooklet);
     document.getElementById('h1-btn')?.addEventListener('click', () => toggleHeadingPrefix('■'));
     document.getElementById('h2-btn')?.addEventListener('click', () => toggleHeadingPrefix('●'));
+    document.getElementById('end-btn')?.addEventListener('click', () => toggleHeadingPrefix('◇'));
     document.getElementById('bk-close-btn')?.addEventListener('click', closeBooklet);
     document.getElementById('bk-update-btn')?.addEventListener('click', buildBooklet);
     document.getElementById('bk-print-btn')?.addEventListener('click', () => window.print());
