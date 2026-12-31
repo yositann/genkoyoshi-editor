@@ -615,13 +615,19 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
     document.getElementById('print-btn')?.addEventListener('click', () => window.print());
     document.getElementById('convert-kansuji-btn')?.addEventListener('click', convertToKansuji);
     document.getElementById('bold-btn')?.addEventListener('click', toggleBold);
+    // ルビ挿入：ボタンを押した時の選択範囲を覚えておき、選択中の文字をポップアップの「親文字」に入れる
+    let rubySel = { start: 0, end: 0 };
     document.getElementById('ruby-button')?.addEventListener('click', () => {
+        rubySel = { start: textInput.selectionStart, end: textInput.selectionEnd };
+        let sel = textInput.value.slice(rubySel.start, rubySel.end);
+        // 改行を含む選択や、長すぎる選択は親文字にしない（挿入位置だけ覚える）
+        if (/[\n\r]/.test(sel) || sel.length > 30) { sel = ''; rubySel.end = rubySel.start; }
         document.getElementById('ruby-popup').style.display = 'flex';
-        document.getElementById('ruby-base-text').value = '';
+        document.getElementById('ruby-base-text').value = sel;
         document.getElementById('ruby-reading').value = '';
-        document.getElementById('ruby-preview-base').textContent = '';
+        document.getElementById('ruby-preview-base').textContent = sel;
         document.getElementById('ruby-preview-reading').textContent = '';
-        document.getElementById('ruby-base-text').focus();
+        document.getElementById(sel ? 'ruby-reading' : 'ruby-base-text').focus();
     });
     document.getElementById('save-btn')?.addEventListener('click', saveToFile);
     document.getElementById('load-btn')?.addEventListener('click', () => document.getElementById('file-input').click());
@@ -673,9 +679,12 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
             alert('漢字とルビの両方を入力してください。');
             return;
         }
-        const rubyText = `${base}《${read}》`;
-        const pos = textInput.selectionStart;
-        textInput.value = textInput.value.slice(0, pos) + rubyText + textInput.value.slice(pos);
+        // 親文字が漢字だけでないとき（例：ファミレス）は、冊子でルビが正しく付くよう「｜」で始点を示す
+        const needBar = !Array.from(base).every(ch => BK_KANJI.test(ch));
+        const rubyText = `${needBar ? '｜' : ''}${base}《${read}》`;
+        // 選択していた文字があれば、それをルビ付きの形に置き換える（なければカーソル位置に挿入）
+        const pos = rubySel.start, endPos = rubySel.end;
+        textInput.value = textInput.value.slice(0, pos) + rubyText + textInput.value.slice(endPos);
         textInput.focus();
         textInput.setSelectionRange(pos + rubyText.length, pos + rubyText.length);
         document.getElementById('ruby-popup').style.display = 'none';
@@ -1632,6 +1641,8 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
     const bkEsc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const BK_KANJI = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF々〆〇ヶ]/;
 
+    // 縦書きの奥付用：数字（半角・全角）を、位取りをしない漢数字（二〇二七年一月一日）にする
+    const bkKanjiDigits = str => String(str).replace(/[0-9０-９]/g, ch => '〇一二三四五六七八九'[(ch.charCodeAt(0) >= 0xFF10 ? ch.charCodeAt(0) - 0xFF10 : ch.charCodeAt(0) - 0x30)]);
     function bkToday() {
         const d = new Date();
         return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
@@ -1716,6 +1727,8 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
             else if (trimmed.startsWith('■')) { type = 'chapter'; work = line.replace(/■[ 　]*/, ''); }
             else if (trimmed.startsWith('●')) { type = 'section'; work = line.replace(/●[ 　]*/, ''); }
             else if (bkIsChapterLine(trimmed)) { type = 'chapter'; }
+            // 行頭の半角空白・タブは、HTMLでは無視されて字下げが消えてしまうので、同じ数の全角空白に置き換える
+            work = work.replace(/^[ \t]+/, m => '\u3000'.repeat(m.length));
             const tokens = bkTokenize(work, state);
             if (type !== 'para') {
                 // 見出し・節終わりの行頭・行末の空白（原稿用紙での字下げや、「下を1字空けた」入力）は、冊子では不要なので取り除く（字下げ・空きはCSSで付ける）
@@ -1970,7 +1983,7 @@ document.getElementById('manual-button')?.addEventListener('click', () => {
             } else if (item.kind === 'colophon') {
                 let h = `<div>『${bkEsc(title)}』</div>`;
                 if (author) h += `<div>著者　${bkEsc(author)}</div>`;
-                h += `<div>発行日　${bkEsc(s.publishDate || bkToday())}</div>`;
+                h += `<div>発行日　${bkEsc(bkKanjiDigits(s.publishDate || bkToday()))}</div>`;
                 if (s.publisher) h += `<div>発行者　${bkEsc(s.publisher)}</div>`;
                 page.innerHTML = `<div class="bk-colophon">${h}</div>`;
             }
